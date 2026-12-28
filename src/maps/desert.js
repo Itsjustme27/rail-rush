@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as T from '../track.js';
 import { MB } from '../world/geo.js'; import { PRESETS } from '../core/sky.js'; import { boulder } from '../world/forest.js'; import { sweep } from '../world/furniture.js';
-import { clamp, mix, sst, rng, vn, fbm, ridge, hwAt, routeField, bakeGrid, horizon, terrainMesh, roadRibbon, roadTail, verges, drifts, along, scatter, M4 } from './kit.js';
+import { clamp, mix, sst, rng, vn, fbm, ridge, hwAt, routeField, bakeGrid, horizon, soften, terrainMesh, roadRibbon, roadTail, verges, drifts, along, scatter, M4 } from './kit.js';
 import { barrier, chevrons, bends, lampRow, gantry, buildWires, boards } from './roadside.js'; import { createFlakes, createMist, camVel } from './flakes.js';
 const BA = 3260, BB = 3680, DEEP = 74, SAND = [.62, .385, .195], RUST = [.24, .105, .050], CON = [.36, .31, .25], OLDW = [.27, .215, .165];
 /** long dunes with a slow windward and a steep leeward side, 0..1 */
@@ -10,7 +10,7 @@ const dune = (x, z, L) => { const w = (x * .83 - z * .56) / L + 1.5 * (fbm(x / (
 export async function buildDesert(W, tick) {
   const { tex, lit, uni } = W, V = v => ({ value: v }), field = routeField(), I = {}, br = (() => { const a = T.at((BA + BB) / 2); return { x: a.x, z: a.z, tx: a.tx, tz: a.tz, lx: a.lx, lz: a.lz, y: a.y, w: (BB - BA) / 2 }; })();
   const can = s => sst(2215, 2330, s) * (1 - sst(3190, 3275, s)), dun = s => .16 + .84 * sst(640, 980, s) * (1 - sst(2080, 2250, s)) + .30 * sst(3760, 3900, s) * (1 - sst(3960, 4100, s)) + .34 * sst(4900, 5100, s) * (1 - sst(5700, 5960, s));
-  const h = (x, z) => {
+  const h0 = (x, z) => {
     field(x, z, I); const e = I.e, s = I.s, up = Math.max(0, e - I.hw), D = dun(s), C = can(s), n2 = vn(x / 11, z / 11) - .5, n1 = fbm(x / 60, z / 60, 3) - .5; let y = mix(I.y - .1, I.idw, sst(30, 160, e));
     y += dune(x, z, 118) * 27 * mix(D, .75, sst(160, 700, e)) * sst(3 + 10 * (1 - D), 74, up) * (1 - C) + (n1 * 3 + n2 * .5) * sst(3, 30, up); y -= (1 - C) * 1.1 * sst(1, 9, up) * (1 - D);
     if (C > .001) { // canyon: ledges of rock, broken by gullies
@@ -20,7 +20,7 @@ export async function buildDesert(W, tick) {
     const dx = x - br.x, dz = z - br.z, v = dx * br.lx + dz * br.lz, u = dx * br.tx + dz * br.tz; if (Math.abs(v) < 2600) { const wob = (fbm(v / 120, 4.4, 3) - .5) * 150 * sst(12, 160, Math.abs(v)), q = Math.abs(u + wob), wd = br.w - 5; if (q < wd + 2) { let c = 0; for (const [a, b, k] of [[0, 7, .30], [20, 28, .30], [52, 62, .22], [92, 124, .18]]) c += k * sst(a, b, wd - q + 2.4 * n2); c *= 1 - sst(1500, 2600, Math.abs(v)); y = Math.min(y, mix(y, br.y - DEEP + n1 * 6 + Math.abs(q) * .02, c)); } }
     if (e < I.hw + 1) y = Math.min(y, I.y - .55 - I.bank * clamp(I.d, -I.hw, I.hw)); return y; };
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, T.X[i]); x1 = Math.max(x1, T.X[i]); z0 = Math.min(z0, T.Z[i]); z1 = Math.max(z1, T.Z[i]); } await tick(.02);
-  const gr = await bakeGrid(h, x0 - 900, z0 - 900, x1 + 900, z1 + 900, 12, p => tick(.02 + .22 * p)), hz = horizon((x, z) => x < gr.x0 || z < gr.z0 || x > x1 + 890 || z > z1 + 890 ? -1e3 : gr(x, z), PRESETS.sunset.sun, 900); W.height = h; W.gr = gr;
+  const gr = await bakeGrid(h0, x0 - 900, z0 - 900, x1 + 900, z1 + 900, 12, p => tick(.02 + .22 * p)), hz = horizon((x, z) => x < gr.x0 || z < gr.z0 || x > x1 + 890 || z > z1 + 890 ? -1e3 : gr(x, z), PRESETS.sunset.sun, 900); const h = soften(h0, gr, I, 95, 125); W.height = h; W.gr = gr;
   const hs = Float32Array.from({ length: Math.ceil(T.LEN / 8) + 1 }, (_, i) => { const r = T.at(Math.min(T.LEN - 2, i * 8)); return hz(r.x, r.y + 1.5, r.z) * .85; }); W.hzS = s => { const f = clamp(s / 8, 0, hs.length - 1.01), i = f | 0; return mix(hs[i], hs[i + 1], f - i); };
   const SURF = `vec3 q=vW;float d=length(uCam-q);vec3 N=s.n;vec4 na=texture2D(tNo,q.xz/211.),nb=texture2D(tNo,q.zx/29.+.3),nc=texture2D(tNo,q.xz/4.7);float st=1.-N.y,f0=1.-smoothstep(20.,130.,d);
     vec2 rw=vec2(q.x*.83-q.z*.56,q.x*.56+q.z*.83);float wr=texture2D(tNo,rw*vec2(.02,.013)).r;float ph=rw.x*7.2+wr*26.+sin(rw.y*.32+wr*9.)*1.2;float rp=sin(ph)*.5+.5;float ra=f0*smoothstep(.36,.05,st)*(.35+.9*nb.g);

@@ -36,6 +36,7 @@ Browser tests need Playwright with Chromium (`npm i -g playwright`, then `export
 - `node tools/test_physics.mjs`, `node tools/test_human.mjs`, `node tools/test_contact.mjs`: driving model, no browser
 - `node tools/test_game.cjs $PWD/dist/Rail-Rush.html`: whole flow, 24 checks
 - `node tools/test_cars.cjs $PWD/dist/Rail-Rush.html "aurel:golden:1"`: a full race, car:conditions:difficulty
+- `node tools/test_maps.cjs $PWD/dist/Rail-Rush.html .scratch/maps tokyo`: one map (rail, tokyo, alpine, desert) from the menu to the results: spawn, barriers, camera, effects, sounds, clean-up
 - `node tools/test_ui.cjs $PWD/dist/Rail-Rush.html .scratch/ui 1366x768 en`: every screen
 - `test_res`, `test_adapt`, `test_lang`, `test_first`: resolution, automatic quality, language, first start and gamepad
 - `node tools/world_check.mjs`: nothing of the scenery reaches into the road

@@ -26,6 +26,8 @@ export function createRenderer(canvas) {
     const t = mesh.isInstancedMesh ? new THREE.InstancedMesh(g, m, mesh.instanceMatrix.count) : new THREE.Mesh(g, m); if (mesh.isInstancedMesh) { t.instanceMatrix = mesh.instanceMatrix; Object.defineProperty(t, 'count', { get: () => mesh.count, set() { } }); }
     t.matrixAutoUpdate = false; t.matrixWorldAutoUpdate = false; t.matrixWorld = mesh.matrixWorld; t.frustumCulled = mesh.frustumCulled; if (mesh.isInstancedMesh) t.boundingSphere = mesh.boundingSphere; if (dynamic) t.layers.set(1); t.onBeforeShadow = null; t.userData.src = mesh; casters.add(t); return t; };
   /** forget the shadows of everything under `root` (a map that is thrown away) */
+  /** how far towards the low sun the close shadow layer looks for casters: more where hills stand beside the road */
+  R.shadowReach = z => { fit[0].z = z || 90; };
   R.dropCasters = root => { for (const t of [...casters.children]) { let p = t.userData.src; while (p && p !== root) p = p.parent; if (p) { casters.remove(t); if (t.isInstancedMesh) t.dispose(); } } };
   const sv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
   function shadows() {

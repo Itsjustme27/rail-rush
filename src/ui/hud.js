@@ -2,9 +2,9 @@
 import { icon, PAL, stations, secColor } from './art.js'; import { fmt, dlt, num } from './screens.js'; import * as T from '../track.js';
 const RIV = ['#ff8748', '#4fd2f7', '#ff3b3f', '#ffd23e', '#b18cff'], TAU = Math.PI * 2, TICKS = 57, A0 = 138 / 360 * TAU, SWEEP = 264 / 360 * TAU, RANGE = 270;
 export function createHud(ctx, layer) {
-  const { t, mk, key, api, lang } = ctx, st = stations();
+  const { t, mk, key, api, lang } = ctx;
   const skel = () => `<div class="hud"><div class="cine up"></div><div class="cine dn"></div><div class="flash"></div>
-    <div class="hx h-tl"><div class="h-pos"><b class="pn"> </b><i class="pt"> </i><span class="pch"></span></div><div class="h-gap"><small> </small><b> </b></div><div class="h-line"><i class="rl"></i><i class="fl"></i>${st.map((x, i) => `<i class="sn" style="left:${x}%"></i>`).join('')}<i class="fin"></i>${RIV.map(() => '<i class="mk"></i>').join('')}</div></div>
+    <div class="hx h-tl"><div class="h-pos"><b class="pn"> </b><i class="pt"> </i><span class="pch"></span></div><div class="h-gap"><small> </small><b> </b></div><div class="h-line"><i class="rl"></i><i class="fl"></i>${stations().map((x, i) => `<i class="sn" style="left:${x}%"></i>`).join('')}<i class="fin"></i>${RIV.map(() => '<i class="mk"></i>').join('')}</div></div>
     <div class="hx h-tr"><div class="h-time"><small>${t('t')}</small><b> </b></div><div class="h-row"><span class="h-dl"><small>${t('best')}</small><b> </b></span><span class="h-sc">${icon('drift')}<b> </b></span></div></div><div class="h-fps"> </div>
     <div class="h-chain"><div class="cb"><span class="cm"><i>×</i><b> </b></span><span class="cp"> </span></div><div class="cl"><i></i></div><div class="ci"></div></div><div class="h-msg"></div><div class="h-call"></div><div class="h-live"><span></span><b> </b></div>
     <div class="hx h-map"><canvas></canvas><i class="rim"></i></div><div class="hx h-sec"></div>
@@ -31,8 +31,8 @@ export function createHud(ctx, layer) {
     c.beginPath(); c.arc(cx, cy, r1 + 8, A0 - .02, A0 + SWEEP * (ev ? 1 : red)); c.strokeStyle = 'rgba(251,247,239,.85)'; c.lineWidth = 3; c.stroke(); if (!ev) { c.beginPath(); c.arc(cx, cy, r1 + 8, A0 + SWEEP * red, A0 + SWEEP + .02); c.strokeStyle = PAL.red; c.lineWidth = 6; c.stroke(); }
   }
   // ---------------------------------------------------------------- round map, travel direction up; the route is cut into short paths once
-  const CH = 160, chunks = [], rail = []; for (let a = 0; a < T.LEN - 1; a += CH) { const p = new Path2D(); for (let s = a, n = 0; s <= Math.min(T.LEN - 1, a + CH + 4); s += 4, n++) { const i = Math.min(T.N - 1, Math.round(s)); n ? p.lineTo(T.X[i], T.Z[i]) : p.moveTo(T.X[i], T.Z[i]); } chunks.push(p); }
-  for (let a = 1300; a < 2800; a += CH) { const p = new Path2D(); for (let s = a, n = 0; s <= a + CH; s += 8, n++) { const q = T.point(Math.min(T.LEN - 1, s), T.RAIL_D + 12); n ? p.lineTo(q.x, q.z) : p.moveTo(q.x, q.z); } rail.push([a, p]); }
+  const CH = 160, chunks = [], rail = []; let drawn = null; const cut = () => { if (drawn === T.ROUTE) return; drawn = T.ROUTE; chunks.length = rail.length = 0; L.mq = undefined; for (let a = 0; a < T.LEN - 1; a += CH) { const p = new Path2D(); for (let s = a, n = 0; s <= Math.min(T.LEN - 1, a + CH + 4); s += 4, n++) { const i = Math.min(T.N - 1, Math.round(s)); n ? p.lineTo(T.X[i], T.Z[i]) : p.moveTo(T.X[i], T.Z[i]); } chunks.push(p); }
+  if (T.ROUTE === T.RAIL) for (let a = 1300; a < 2800; a += CH) { const p = new Path2D(); for (let s = a, n = 0; s <= a + CH; s += 8, n++) { const q = T.point(Math.min(T.LEN - 1, s), T.RAIL_D + 12); n ? p.lineTo(q.x, q.z) : p.moveTo(q.x, q.z); } rail.push([a, p]); } };
   const at = {}, pq = {};
   function map(h) {
     const s = h.s || 0, me = h.cars?.find(c => c.you), d0 = me ? me.d : 0, q = Math.round(s * 4) * 64 + Math.round(d0 * 4) + (h.cars ? h.cars.reduce((a, c) => a + c.s, 0) * .37 : 0); if (q === L.mq) return; L.mq = q;
@@ -86,5 +86,5 @@ export function createHud(ctx, layer) {
       case 'boom': again(root, 'boom'); break; case 'rewind': E.fin.classList.remove('on'); root.classList.remove('over'); E.call.replaceChildren(); E.sec.classList.add('bye'); break;
     }
   }
-  return { update, event, show(v, data) { if (v) { opts = data || {}; build(); on = true; chainMode = ''; layer.classList.add('on'); layer.classList.toggle('hidden', hidden); } else if (on) { on = false; layer.classList.remove('on'); for (const k in timers) clearTimeout(timers[k]); } }, relang() { if (on) build(); }, toggle(v) { hidden = v === undefined ? !hidden : !v; layer.classList.toggle('hidden', hidden); return !hidden; } };
+  return { update, event, show(v, data) { if (v) { opts = data || {}; build(); cut(); on = true; chainMode = ''; layer.classList.add('on'); layer.classList.toggle('hidden', hidden); } else if (on) { on = false; layer.classList.remove('on'); for (const k in timers) clearTimeout(timers[k]); } }, relang() { if (on) build(); }, toggle(v) { hidden = v === undefined ? !hidden : !v; layer.classList.toggle('hidden', hidden); return !hidden; } };
 }

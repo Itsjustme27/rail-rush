@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as T from '../track.js';
 import { PRESETS } from '../core/sky.js'; import { treeKit, boulder } from '../world/forest.js'; import { sweep } from '../world/furniture.js';
-import { clamp, mix, sst, rng, vn, fbm, ridge, hwAt, routeField, bakeGrid, horizon, terrainMesh, roadRibbon, roadTail, verges, drifts, along, scatter, M4 } from './kit.js';
+import { clamp, mix, sst, rng, vn, fbm, ridge, hwAt, routeField, bakeGrid, horizon, soften, terrainMesh, roadRibbon, roadTail, verges, drifts, along, scatter, M4 } from './kit.js';
 import { barrier, chevrons, bends, lampRow, gantry, buildWires } from './roadside.js'; import { createFlakes, createMist, camVel } from './flakes.js'; import { plant } from './trees.js';
 const TA = 1212, TB = 1396, GA = 3216, GB = 3394, BR = [[706, 804, 34], [2956, 3094, 62]];
 // character of the slopes beside the road: station, left, right.  + rises like a wall, - falls away
@@ -12,7 +12,7 @@ export async function buildAlpine(W, tick) {
   const { tex, lit, uni, mats } = W, V = v => ({ value: v }), field = routeField(), axis = []; { const n = Math.ceil((T.Z[T.N - 1] + 2400) / 50); let q = 0; for (let k = 0; k < n; k++) { const z = -1200 + k * 50; while (q < T.N - 1 && T.Z[q] < z) q++; axis.push(T.X[q]); } for (let r = 0; r < 14; r++) for (let i = 1; i < n - 1; i++) axis[i] = (axis[i - 1] + axis[i] * 2 + axis[i + 1]) / 4; } const ax = z => { const f = clamp((z + 1200) / 50, 0, axis.length - 1.01), i = f | 0; return mix(axis[i], axis[i + 1], f - i); };
   const br = BR.map(([a, b, dp]) => { const s = (a + b) / 2, r = T.at(s); return { x: r.x, z: r.z, tx: r.tx, tz: r.tz, lx: r.lx, lz: r.lz, w: (b - a) / 2 - 5, dp, y: r.y }; }), I = {};
   /** ground height. soft = the shoulder is asking: no gorge cut-outs under the road itself */
-  const h = (x, z) => {
+  const h0 = (x, z) => {
     field(x, z, I); const e = I.e, s = I.s, up = Math.max(0, e - I.hw), k = I.d > 0 ? sides(s, 1) : sides(s, 2); let y = mix(I.y - .1, I.idw, sst(14, 70, e)); const X = x - ax(z), n1 = fbm(x / 47, z / 47, 4) - .5, n2 = vn(x / 13, z / 13) - .5, far = sst(60, 520, e);
     y += k > 0 ? k * (13 * sst(1.5, 17, up) + 24 * sst(12, 75, up)) * (.75 + .7 * vn(x / 31, z / 31)) : k * (16 * sst(3.5, 26, up) + 34 * sst(20, 130, up)) * (.8 + .5 * vn(x / 37, z / 37));
     y += (n1 * 9 + n2 * 1.6) * sst(4, 40, up) + (X > 0 ? X * .22 : Math.max(-95, X * .20)) * sst(70, 340, e) * (1 - .4 * far);
@@ -21,7 +21,7 @@ export async function buildAlpine(W, tick) {
     if (s > TA - 40 && s < TB + 40 && e < 420) { const l = 26 * sst(TA + 3, TA + 13, s) * sst(TB - 3, TB - 13, s) * (1 - .3 * sst(20, 90, e)), w = 46 * Math.exp(-(((s - (TA + TB) / 2) / 95) ** 2)) * sst(8, 60, up); y += Math.max(l, w * (1 - sst(150, 420, e))); }
     if (e < I.hw + 1 && !(s > TA + 5 && s < TB - 5)) y = Math.min(y, I.y - .55 - I.bank * clamp(I.d, -I.hw, I.hw));
     return y; };
-  const xs = T.X, zs = T.Z; let x0 = 1e9, x1 = -1e9; for (const v of xs) { x0 = Math.min(x0, v); x1 = Math.max(x1, v); } const z1 = zs[T.N - 1]; await tick(.02); const gr = await bakeGrid(h, x0 - 1100, -1100, x1 + 1100, z1 + 1100, 12, p => tick(.02 + .20 * p)), sun = PRESETS.sunrise.sun, hz = horizon((x, z) => x < gr.x0 || z < gr.z0 || x > x1 + 1090 || z > z1 + 1090 ? -1e3 : gr(x, z), sun, 1000); W.height = (x, z) => h(x, z);
+  const xs = T.X, zs = T.Z; let x0 = 1e9, x1 = -1e9; for (const v of xs) { x0 = Math.min(x0, v); x1 = Math.max(x1, v); } const z1 = zs[T.N - 1]; await tick(.02); const gr = await bakeGrid(h0, x0 - 1100, -1100, x1 + 1100, z1 + 1100, 12, p => tick(.02 + .20 * p)), sun = PRESETS.sunrise.sun, hz = horizon((x, z) => x < gr.x0 || z < gr.z0 || x > x1 + 1090 || z > z1 + 1090 ? -1e3 : gr(x, z), sun, 1000); const h = soften(h0, gr, I, 16, 36); W.height = (x, z) => h(x, z);
   const hs = Float32Array.from({ length: Math.ceil(T.LEN / 8) + 1 }, (_, i) => { const r = T.at(Math.min(T.LEN - 2, i * 8)); return i * 8 > TA && i * 8 < TB || i * 8 > GA && i * 8 < GB ? .6 : Math.min(.24, hz(r.x, r.y + 1.5, r.z) * .8); }); W.hzS = s => { const f = clamp(s / 8, 0, hs.length - 1.01), i = f | 0; return mix(hs[i], hs[i + 1], f - i); };
   // ---- ground: rock where it is steep, snow where it can lie, forest floor and old grass in between. color = (ao, lamp, horizon, -)
   const uSn = W.uSn = V(new THREE.Vector2(.55, 0)); const ground = lit({ name: 'alpine', uv: false, fdecl: 'uniform sampler2D tNo,tGr,tRo;uniform vec3 uLampC;uniform vec2 uSn;', uniforms: { tNo: V(tex.noise), tGr: V(tex.ground), tRo: V(tex.rock), uLampC: uni.uLampC, uSn }, surf: `{vec3 q=vW;float d=length(uCam-q);vec3 N=s.n;vec2 qa=q.xz+q.y*vec2(.71,-.57);vec4 na=texture2D(tNo,qa/173.),nb=texture2D(tNo,q.zx/31.+.3),nc=texture2D(tNo,q.xz/5.7);float st=1.-N.y,f0=1.-smoothstep(25.,140.,d);

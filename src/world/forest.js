@@ -61,11 +61,11 @@ export function treeKit(W, sp, x = {}) {
     // iK.x = cell (0..3 single trees, 4,5 groups), iK.y = width/height
     vert: 'vec3 c=iP.xyz,dc=uCam-c;vec2 h=normalize(dc.xz+1e-4);float sg=step(3.5,iK.x),fd=sg>.5?0.:1.-smoothstep(uLod.w-14.,uLod.w,distance(c,uLod.xyz));vec3 rt=vec3(h.y,0.,-h.x);float tl=clamp(dc.y/length(dc),0.,.75)*.55;p=c+rt*position.x*iK.y*iP.w+vec3(-h.x*tl,1.-tl*.3,-h.y*tl)*(position.y*1.05-.01)*iP.w;if(fd>.999)p=vec3(0.,-1e4,0.);vUv=sg>.5?vec2((iK.x-4.+position.x+.5)*.5,position.y*.5):vec2((iK.x+position.x+.5)*.25,.5+position.y*.5);vI=iCol;vR=vec3(h,fd);n=vec3(0.,1.,0.);',
     cut: `vec4 tx=texture2D(tI,vUv);if(tx.a<.36||vR.z>.001&&${dith}>=1.-vR.z)discard;`, surf: '{vec2 e=(tx.xy/tx.a*2.-1.)*vec2(1.,1.);float z=sqrt(max(0.,1.-dot(e,e)));vec3 rt=vec3(vR.y,0.,-vR.x);s.n=normalize(rt*e.x+vec3(0.,e.y,0.)+vec3(vR.x,0.,vR.y)*z);float l=tx.b/tx.a;vec3 c=vI.rgb*.22;s.albedo=c*(.28+1.45*l)*mix(1.,.85,uWet);s.ao=mix(.35,1.,clamp(l*1.6,0.,1.));s.sun=smoothstep(-.035,.035,uSunDir.y-vI.a*.85);s.back=.5;' + (x.card || '') + '}' });
-  return { leaf, uLod, near, rockM, SP, imp, card, dispose() { leaf.dispose(); imp.dispose(); SP.forEach(q => q.geo.dispose()); near.dispose(); rockM.dispose(); card.dispose(); } }; void uni;
+  return { gr, leaf, uLod, near, rockM, SP, imp, card, dispose() { leaf.dispose(); imp.dispose(); SP.forEach(q => q.geo.dispose()); near.dispose(); rockM.dispose(); card.dispose(); } }; void uni;
 }
 export { conifer, spruceP, firP, larchP, tuft, shrub, boulder, uvc, G as LeafGeo };
 export async function buildForest(W, tick) {
-  const { R, lit, tex, uni } = W, V = v => ({ value: v }), r = rng(9107), { leaf, uLod, near, rockM, SP, imp, card } = treeKit(W); void leaf; void tex; void uni; void V; void lit; void R; void imp;
+  const { R, lit, tex, uni } = W, V = v => ({ value: v }), r = rng(9107), { gr, leaf, uLod, near, rockM, SP, imp, card } = treeKit(W); void leaf; void tex; void uni; void V; void lit; void R; void imp;
   // ---- placement
   const DN = 150, C32 = 32, cells = new Map(), chunks = new Map(), all = W.stats, q = {}; let nT = 0;
   const G1 = H.G1, dens = (x, z) => { const u = Math.round((x - G1.x0) / 8), v = Math.round((z - G1.z0) / 8); return u < 0 || v < 0 || u >= G1.n || v >= G1.m ? 0 : G1.tx[(v * G1.n + u) * 4 + 2] / 255; };

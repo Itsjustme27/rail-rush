@@ -11,5 +11,5 @@ void main(){vec4 v=viewMatrix*vec4(iP.xyz,1.);float d=length(v.xyz),s=iP.w*(1.+d
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 960; o.name = 'glows'; R.scene.add(o); let n = 0;
   const put = (i, x, y, z, r, gg, b, size, ph) => { i *= 4; P[i] = x; P[i + 1] = y; P[i + 2] = z; P[i + 3] = size; C[i] = r; C[i + 1] = gg; C[i + 2] = b; C[i + 3] = ph; };
   return { mesh: o, add(M, x, y, z, r, gg, b, size, ph = -1) { v.set(x, y, z); if (M) v.applyMatrix4(M); put(n, v.x, v.y, v.z, r, gg, b, size, ph); return g.instanceCount = ++n, n - 1; },
-    set(i, x, y, z, r, gg, b, size) { put(i, x, y, z, r, gg, b, size, -1); ap.needsUpdate = ac.needsUpdate = true; }, get count() { return n; } };
+    set(i, x, y, z, r, gg, b, size) { put(i, x, y, z, r, gg, b, size, -1); ap.needsUpdate = ac.needsUpdate = true; }, get count() { return n; }, dispose() { R.scene.remove(o); g.dispose(); m.dispose(); } };
 }

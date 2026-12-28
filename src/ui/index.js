@@ -2,7 +2,7 @@
 import css from './ui.css'; import { makeT } from './i18n.js'; import { installFont } from './font.js'; import { topo, icon } from './art.js'; import { createScreens } from './screens.js'; import { createHud } from './hud.js';
 export { levelOf } from './screens.js';
 const KB = { ok: 'Enter', back: 'Esc', prev: 'Q', next: 'E', alt: 'X', start: 'Space', rewind: 'R', photo: 'P', gdown: 'Q', gup: 'E' }, PAD = { ok: 'A', back: 'B', prev: 'LB', next: 'RB', alt: 'X', start: '@lines', rewind: 'Y', photo: '@panes', gdown: 'X', gup: 'B' };
-const ALIAS = { menu: 'main', home: 'main', event: 'setup', hud: 'race' }, CHILD = { garage: 1, setup: 1, settings: 1, controls: 1, credits: 1 };
+const ALIAS = { menu: 'main', home: 'main', event: 'setup', hud: 'race' }, CHILD = { garage: 1, setup: 1, maps: 1, settings: 1, controls: 1, credits: 1 };
 export function createUI(root, api) {
   const lang = () => api.lang === 'uk' ? 'uk' : 'en', t = makeT(lang), mk = h => { const x = document.createElement('template'); x.innerHTML = h.trim(); return x.content.firstElementChild; }, sfx = n => { try { api.sfx?.(n); } catch { } };
   const st = document.createElement('style'); st.textContent = css.replace(/(-?\d*\.?\d+)u\b/g, 'calc(var(--u)*$1)'); document.head.append(st); installFont();
@@ -20,7 +20,7 @@ export function createUI(root, api) {
   }
   function go(name, data = {}, o = {}) {
     name = ALIAS[name] || name; if (cur) { if (cur.f && cur.def.keep !== false) mem[cur.name] = cur.f.dataset.a; cur.def.leave?.(cur.node, name); gone?.remove(); if (cur.node) { gone = cur.node; const g = gone; g.classList.add('out'); g.inert = true; setTimeout(() => g.remove(), 170); } }
-    modal?.remove(); modal = null; const prev = cur?.name || null; if (o.root) stack = CHILD[name] ? [{ name: 'main', data: {} }] : []; if (!o.back) { stack.push({ name, data }); delete mem[name]; } const def = name && screens[name];
+    modal?.remove(); modal = null; const prev = cur?.name || null; if (o.root) stack = CHILD[name] ? [{ name: 'main', data: {} }, ...(name === 'setup' ? [{ name: 'maps', data: {} }] : [])] : []; if (!o.back) { stack.push({ name, data }); delete mem[name]; } const def = name && screens[name];
     if (!def) { cur = null; stack = []; hud.show(false); hintsEl.replaceChildren(); el.dataset.scr = ''; api.onScreen?.(null, prev); return; }
     cur = { name, def, data: data || {}, node: null, f: null }; el.dataset.scr = name; el.classList.toggle('playing', name === 'race'); hud.show(name === 'race', data); render(); api.onScreen?.(name, prev);
   }
@@ -55,7 +55,7 @@ export function createUI(root, api) {
   let drag = null, lx = 0, ly = 0; const hit = e => e.target.closest?.('[data-a]'), inScope = b => b && scope()?.contains(b) && vis(b);
   el.addEventListener('pointermove', e => {
     if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.n += Math.abs(dx) + Math.abs(dy); if (drag.sl) slide(e); else drag.fn?.(dx, dy); return; }
-    if (Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly) < 2) return; lx = e.clientX; ly = e.clientY; const b = hit(e); if (inScope(b) && b !== cur.f) setF(b);
+    if (Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly) < 2) return; lx = e.clientX; ly = e.clientY; const b = hit(e); if (inScope(b) && b !== cur.f) { ctx.hover = true; try { setF(b); } finally { ctx.hover = false; } }
   });
   const slide = e => { const r = drag.sl.getBoundingClientRect(); cur.def.slide?.(drag.sl.dataset.sl, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), drag.sl); };
   el.addEventListener('pointerdown', e => {
@@ -80,7 +80,7 @@ export function createUI(root, api) {
   const setDevice = d => { if (d === dev) return; dev = d === 'pad' ? 'pad' : 'kb'; el.dataset.dev = dev; for (const k of el.querySelectorAll('.k[data-k]')) k.outerHTML = key(k.dataset.k); cur?.def.device?.(dev); drawHints(); };
   return {
     show(name, data) { go(name && name !== 'none' ? name : null, data, { root: true }); }, nav, setDevice, wipe,
-    hud(h) { hud.update(h); }, event(type, data) { if (type === 'toast') toast(data?.text ?? data ?? '', data?.icon); else hud.event(type, data || {}); },
+    hud(h) { hud.update(h); }, event(type, data) { if (type === 'toast') toast(t(data?.text ?? data ?? ''), data?.icon); else hud.event(type, data || {}); },
     setProgress(p, id) { screens.loading.progress(p, id); }, toggleHud: v => hud.toggle(v), get device() { return dev; },
     relang() { document.documentElement.lang = el.dataset.lang = lang(); if (cur) render(true); hud.relang(); }, get screen() { return cur?.name || null; }, el,
     /** part of the picture (0..1, y down) that this screen leaves free, for centring the car */

@@ -48,7 +48,7 @@ export function createProps(ctx, mats, glows) {
       let hint = p.s, gy = 0, gt = 0, still = 0, inside = true; const air = small ? .9 : .12;
       for (let s = 0; s < KEYS * SUB; s++) {
         if (s % SUB === 0) { const j = o + (s / SUB) * 7; keys[j] = pos.x; keys[j + 1] = pos.y; keys[j + 2] = pos.z; keys[j + 3] = qu.x; keys[j + 4] = qu.y; keys[j + 5] = qu.z; keys[j + 6] = qu.w; }
-        if (still > 8 || pos.y < T.DECK_Y - 170) continue;
+        if (still > 8 || pos.y < p.w.y - 170) continue;
         if (gt-- <= 0) { gy = groundAt(pos.x, pos.z, hint); hint = pr.s; gt = 2; const ed = A.hw + 1.2, over = Math.abs(pr.d) > ed;           // kerb / guard rail
           if (over && inside && !T.inGap(pr.s) && pos.y - T.height(pr.s, Math.sign(pr.d) * ed) < .42) { const sd = Math.sign(pr.d), vl = vel.x * A.lx + vel.z * A.lz; if (vl * sd > 0) { vel.x -= 1.45 * vl * A.lx; vel.z -= 1.45 * vl * A.lz; pos.x -= sd * .12 * A.lx; pos.z -= sd * .12 * A.lz; vel.multiplyScalar(.85); gy = T.height(pr.s, sd * ed); } } else if (over) inside = false; }
         vel.y -= G * H; vel.multiplyScalar(Math.exp(-air * H * (1 + vel.length() * .03))); pos.addScaledVector(vel, H); const wl = w.length(); if (wl > 1e-4) { dq.setFromAxisAngle(ax.copy(w).divideScalar(wl), wl * H); qu.premultiply(dq).normalize(); }
@@ -63,7 +63,7 @@ export function createProps(ctx, mats, glows) {
   }
   let far = 450; const same = (a, b) => a && a.t === b.t && a.x === b.x && a.vx === b.vx && a.vy === b.vy && a.vz === b.vz && a.w === b.w, q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), out = new Float32Array(16);
   const pose = (p, age) => { const u = clamp(age / KD, 0, KEYS - 1.001), k = u | 0, f = u - k; for (const i of p._p) { const a = (i * KEYS + k) * 7, b = a + 7; pos.set(keys[a] + (keys[b] - keys[a]) * f, keys[a + 1] + (keys[b + 1] - keys[a + 1]) * f, keys[a + 2] + (keys[b + 2] - keys[a + 2]) * f); q0.set(keys[a + 3], keys[a + 4], keys[a + 5], keys[a + 6]); q1.set(keys[b + 3], keys[b + 4], keys[b + 5], keys[b + 6]); M.compose(pos, q0.slerp(q1, f), ONE); pcs.set(i, M.toArray(out)); } };
-  return { defs, pcs, P, clusters,
+  return { defs, pcs, P, clusters, dispose() { for (const c of clusters) { R.dropCasters(c.o); R.scene.remove(c.o); c.o.geometry.dispose(); } mat.dispose(); pcs.tex.dispose(); },
     setQuality(q) { far = clamp(q.view * .75, 300, 620); },
     update(f) { for (const c of clusters) { const b = c.o.geometry.boundingSphere; c.o.visible = b.center.distanceTo(f.cam) < far + b.radius - 60; } for (const p of P) { const h = f.hits && f.hits[p.id]; if (!h || f.t < h.t) { if (p.st !== 0) { for (const i of p._p) pcs.set(i, rest.subarray(i * 16, i * 16 + 16)); p.st = 0; } continue; } if (!same(p.key, h)) { simulate(p, h); p.key = { ...h }; p.st = 1; } const age = f.t - h.t; if (age >= KEYS * KD) { if (p.st !== 2) { pose(p, 99); p.st = 2; } } else { pose(p, age); p.st = 1; } } pcs.commit();
       for (const [p, i] of lamps) { const on = p.st ? 0 : .45 + .55 * Math.max(0, Math.sin(f.t * 6.5 + p.id * 2)); glows.set(i, p.w.x, p.w.y + 1.28, p.w.z, on, .42 * on, .05 * on, 1.0); } } };

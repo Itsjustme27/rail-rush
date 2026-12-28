@@ -4,7 +4,7 @@
 //   tyres, hits, brakes - [effects volume] -+-- world (tunnel, slow motion) -- scene --+
 //   road, wind, rain, train [environment] --+                                          +-- gate -- [master] -- compressor -- limiter
 //   interface, explosion - [effects volume] --- music - [music volume] ----------------+
-import { K } from '../track.js'; import { profileOf, LAYERS } from './VehicleAudioProfiles.js'; import { prepareSynth } from './EngineSynth.js'; import { EngineSamples } from './EngineSamples.js'; import { EngineAudio } from './EngineAudio.js'; import { Backfire } from './Backfire.js'; import { createEffects, tunnelIR, brakeLoop } from './AudioEffects.js'; import { createMusic } from './MusicPlayer.js'; import { doppler, distanceGain, airCutoff, Strip } from './SpatialAudio.js';
+import { K } from '../track.js'; import { prepareAmbience, ambience } from './Ambience.js'; import { profileOf, LAYERS } from './VehicleAudioProfiles.js'; import { prepareSynth } from './EngineSynth.js'; import { EngineSamples } from './EngineSamples.js'; import { EngineAudio } from './EngineAudio.js'; import { Backfire } from './Backfire.js'; import { createEffects, tunnelIR, brakeLoop } from './AudioEffects.js'; import { createMusic } from './MusicPlayer.js'; import { doppler, distanceGain, airCutoff, Strip } from './SpatialAudio.js';
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, sst = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); }, num = (x, d = 0) => Number.isFinite(x) ? x : d, SR = 48000;
 export const COMP = { threshold: -7, knee: 6, ratio: 10, attack: .003, release: .16 }; export const VOLUMES = ['master', 'engine', 'ambient', 'sfx', 'music'];
 
@@ -100,13 +100,14 @@ export function createAudio(loadAsset, opt = {}) {
     }
     // tyres, brakes, surface, air
     const s = a.surface | 0, deck = s === K.DECK ? 1 : s === K.RAILPLATE ? .62 : 0, k = live * gnd, L = (n, g, r, to) => fx.loop(n, g, r * slowRate, .05, to), brk = clamp(num(a.brake));
-    L('road', k * .34 * clamp(v / 55) ** 1.3 * (1 - .45 * wet) * (1 - .6 * deck) * (1 + .3 * inside), .68 + .55 * v / 70 + (s === K.STONE ? .12 : 0), 'env'); L('deck', k * .52 * deck * clamp(v / 22) ** .8, clamp(v / 62 * (s === K.RAILPLATE ? .78 : 1), .22, 1.9), 'env');
+    if (a.map && a.map !== mapNow) { mapNow = a.map; prepareAmbience(ctx, B, mapNow); } const loose = s === K.SNOW || s === K.SAND ? 1 : 0, wall = ambience(fx, K, a, dt, v, live, gnd, tun, slowRate);
+    L('road', (1 - .65 * loose) * k * .34 * clamp(v / 55) ** 1.3 * (1 - .45 * wet) * (1 - .6 * deck) * (1 + .3 * inside), .68 + .55 * v / 70 + (s === K.STONE ? .12 : 0), 'env'); L('deck', k * .52 * deck * clamp(v / 22) ** .8, clamp(v / 62 * (s === K.RAILPLATE ? .78 : 1), .22, 1.9), 'env');
     L('gravel', k * (.5 * clamp(num(a.gravel)) + (s === K.STONE ? .09 : 0)) * clamp(v / 20), .7 + .4 * v / 50, 'env'); L('wet', k * wet * (.36 * clamp(v / 48) ** 1.2 + .26 * slip * clamp(v / 14)), .78 + .38 * v / 70 + .1 * slip, 'env');
     L('squeal', k * .42 * Math.max(sst(.24, .92, slip), .30 * sst(.75, 1, brk) * sst(8, 25, v)) * clamp(v / 9 + .8 * clamp(num(a.spin))) * (1 - .78 * wet) * (deck ? .8 : 1), .84 + .16 * slip + .14 * clamp(v / 60)); L('brake', k * .20 * sst(.25, 1, brk) * clamp(v / 9) * (.5 + .5 * clamp(v / 50)) * (1 - .3 * wet), .55 + .75 * clamp(v / 80));
     L('wind', live * (.03 + .40 * clamp(v / 95) ** 1.9 + (gnd ? 0 : .16 * clamp(num(a.airTime) * 2))) * (1 - .35 * tun), .72 + .55 * v / 90, 'env');
     fx.loop('rain', live * .34 * clamp(num(a.rain)) * (1 - .92 * tun), 1, .05, 'env'); L('scrape', live * .58 * clamp(num(a.scrape)) ** .7, .82 + .35 * clamp(v / 60)); fx.loop('rewind', rew && scene === 'race' ? .62 : 0, clamp(.75 + .25 * Math.abs(ts), .6, 1.6), .04);
     // tunnel, valley echo, cabin, slow motion, scene filters
-    set(N.send, .62 * tun, .10); set(N.echo, .11 * (1 - tun) * (inside ? .4 : 1), .2); set(N.elp, inside ? 2600 : 20000, .06); if (tun > .001) { N.sendT = now; if (!N.sendOn) { N.send.n.connect(N.conv); N.sendOn = 1; } } else if (N.sendOn && now - N.sendT > 3.5) { N.send.n.disconnect(); N.sendOn = 0; }
+    set(N.send, (a.map === 'tokyo' ? .86 : .62) * tun, .10); set(N.echo, (.11 + .26 * wall) * (1 - tun) * (inside ? .4 : 1), .2); set(N.elp, inside ? 2600 : 20000, .06); if (tun > .001) { N.sendT = now; if (!N.sendOn) { N.send.n.connect(N.conv); N.sendOn = 1; } } else if (N.sendOn && now - N.sendT > 3.5) { N.send.n.disconnect(); N.sendOn = 0; }
     set(N.wlp, boom >= 0 && boom < .5 && !rew ? 1500 : 20000 * (1300 / 20000) ** slow, boom >= 0 && boom < .5 ? .05 : .16); if (scene === 'race') { set(N.mlp, rew ? 650 : 20000 * (1700 / 20000) ** slow, .08); set(N.mduck, rew ? .6 : mix(1, .75, slow), .08); }
     // rivals: one light voice from the loops per engine type (the five cars all have different engines)
     const list = live && a.rivals ? a.rivals : []; for (let i = 0; i < list.length && i < 2; i++) {
@@ -133,12 +134,13 @@ export function createAudio(loadAsset, opt = {}) {
     }
   };
   const stats = () => ({ engine: eng ? eng.synth ? 1 : eng.bank ? eng.bank.v.length : 0 : 0, garage: garage ? 1 : 0, bench: bench ? 1 : 0, rivals: [...riv.values()].reduce((s, q) => s + q.e.v.length, 0), loops: [...fx.loops.values()].filter(l => l.s).length, shots: fx.live.size, music: (mus.m.st ? 3 : 0) + (mus.m.menu ? 1 : 0), express: express && express.src ? express.src.length : 0 });
+  let mapNow = 'rail'; function prepareMap(id) { if (!ctx) return; mapNow = id; prepareAmbience(ctx, B, id); }
   function init() {
     if (inited) return inited; if (!opt.context) { const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return inited = Promise.resolve(); try { ctx = new A({ sampleRate: SR, latencyHint: 'interactive' }); } catch (e) { try { ctx = new A(); } catch (e2) { return inited = Promise.resolve(); } } if (ctx.state === 'suspended') ctx.resume().catch(() => { }); } else ctx = opt.context;
     build(); begin(); const model = (opt.loops ? Promise.resolve(false) : prepareSynth(ctx)).then(ok => { synth = ok; if (car && !eng) setCar(car); }); return inited = Promise.all([preload(), model]).then(() => { B.brake ||= { b: brakeLoop(ctx), c: { n: SR * 2, pre: 0, loop: 1 } }; if (car && !eng) setCar(car); begin(); });
   }
   return {
-    init, preload, play, setCar, setScene, update, startExpress, rev, backfire, profile: profileOf, lab,
+    init, preload, prepareMap, play, setCar, setScene, update, startExpress, rev, backfire, profile: profileOf, lab,
     resume() { return ctx && ctx.state !== 'running' && ctx.resume ? ctx.resume().catch(() => { }) : Promise.resolve(); }, suspend() { return ctx && ctx.state === 'running' && !opt.context ? ctx.suspend().catch(() => { }) : Promise.resolve(); },
     /** all 0..1. engine and ambient follow sfx when they are not given */
     setVolumes(q = {}) { for (const k of VOLUMES) { const v = q[k] ?? (k === 'engine' || k === 'ambient' ? q.sfx : undefined); if (Number.isFinite(v)) vol[k] = clamp(v); } volumes(); },

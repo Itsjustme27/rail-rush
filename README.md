@@ -1,6 +1,6 @@
 # RAIL RUSH
 
-An arcade driving game in the Alps: race through a tunnel, across the decks of freight trains and off an exploding bridge. It runs in the browser.
+An arcade driving game on four maps: across freight trains in the Alps, through Tokyo at night, over a snowbound pass and down a desert highway. It runs in the browser.
 
 **[▶ Play it here](https://sabangiri7.github.io/rail-rush/)**
 
@@ -8,11 +8,12 @@ An arcade driving game in the Alps: race through a tunnel, across the decks of f
 
 ## Features
 
-- Five supercars, each with its own handling, sound and paint colours
+- Four maps, each with its own route, weather, hazards and sounds: Rail Rush, Neon Tokyo, Alpine Pass and Desert Highway
+- Eleven cars, each with its own handling, sound and paint colours
 - Engine sound calculated live, cylinder by cylinder, with a sound lab (F8) to hear every layer
 - Exhaust pops, bangs and short flames from the tailpipes of the combustion cars, each car with its own settings
 - Race against four rivals at four difficulty levels, or time attack against your own ghost
-- Golden hour, storm and night
+- Two or three kinds of light and weather per map
 - Rewind, drift and stunt scoring, records and experience levels
 - Photo mode that saves 4K-wide pictures
 - Graphics quality and resolution settings, with an automatic mode for laptops
@@ -68,15 +69,15 @@ This writes `dist/Rail-Rush.html`. To update the published game, run `npm run pu
 | Folder | Contents |
 | --- | --- |
 | `src/` | Game code |
-| `assets/` | Converted cars, music and sounds |
+| `assets/` | Converted cars, map pictures, music and sounds |
 | `tools/audio/README.md` | How the vehicle audio works |
 | `tools/` | Tests, car conversion and sound generation |
 | `docs/DESIGN.md` | How the parts fit together |
 
-The original car files are not included; get them from [vinish.dev](https://vinish.dev/free-3d-models/).
+The original car files are not included; five of them are available from [vinish.dev](https://vinish.dev/free-3d-models/).
 
 ## Credits
 
-The car models are by [vinish.dev](https://vinish.dev/free-3d-models/), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and modified for the game. The 3D graphics use [three.js](https://threejs.org/).
+Five of the car models are by [vinish.dev](https://vinish.dev/free-3d-models/), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and modified for the game. The 3D graphics use [three.js](https://threejs.org/).
 
 Full credits and licences: [CREDITS.md](CREDITS.md)

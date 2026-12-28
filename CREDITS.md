@@ -16,6 +16,12 @@ By [vinish.dev](https://vinish.dev/free-3d-models/), licensed under [Creative Co
 
 If you share or reuse the models, keep this credit.
 
+VEYRA GT, TORRENT V10, AETHER 01, SOLENNE S6, CORVANE T8 and KAISEN R use models supplied by the owner of the game. Their files name no author or licence, so do not assume that they may be reused.
+
+## Lettering
+
+The Japanese signs in Neon Tokyo are drawn with [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP), SIL Open Font License 1.1. The shop names on them are made up. The font file itself is not included.
+
 ## Software
 
 - [three.js](https://threejs.org/), 3D graphics, MIT licence
@@ -23,7 +29,7 @@ If you share or reuse the models, keep this credit.
 
 ## Made for RAIL RUSH
 
-The route, trains, scenery, effects, music, sounds, display font, icons and illustrations were created for this game with [Claude Code](https://claude.com/claude-code). All engine sounds are synthesised; none are recordings of real cars.
+The routes, trains, scenery, effects, music, sounds, display font, icons and illustrations were created for this game with [Claude Code](https://claude.com/claude-code). All engine sounds are synthesised; none are recordings of real cars.
 
 RAIL RUSH is an independent game. The car names in it are fictional.
 
