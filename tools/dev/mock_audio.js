@@ -1,0 +1,1 @@
+export function createAudio() { const f = () => { }; return { init: f, resume: f, suspend: f, setVolumes: f, setCar: f, setScene: f, update: f, play: f, stopAll: f, startExpress: f, music: { restart: f } }; }

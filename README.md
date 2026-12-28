@@ -49,6 +49,29 @@ If it stutters, lower **Settings → Graphics → Resolution** or **Graphics qua
 
 **To play offline:** download `index.html` and open it.
 
+## Building from source
+
+Needs [Node.js](https://nodejs.org/) 20 or newer.
+
+```bash
+npm install
+```
+
+```bash
+npm run build
+```
+
+This writes `dist/Rail-Rush.html`. To update the published game, run `npm run publish-page`, which rebuilds `index.html`, then commit it.
+
+| Folder | Contents |
+| --- | --- |
+| `src/` | Game code |
+| `assets/` | Converted cars, music and sounds |
+| `tools/` | Tests, car conversion and sound generation |
+| `docs/DESIGN.md` | How the parts fit together |
+
+The original car files are not included; get them from [vinish.dev](https://vinish.dev/free-3d-models/).
+
 ## Credits
 
 The car models are by [vinish.dev](https://vinish.dev/free-3d-models/), used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and modified for the game. The 3D graphics use [three.js](https://threejs.org/).

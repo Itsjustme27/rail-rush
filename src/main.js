@@ -1,0 +1,5 @@
+import { startGame } from './game.js';
+const cv = document.getElementById('view'), root = document.getElementById('ui');
+const fail = (uk, en, e) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;display:grid;place-content:center;text-align:center;font:600 18px/1.5 system-ui,sans-serif;color:#fff;background:#0b1220;padding:6vw;z-index:99'; d.innerText = en + '\n\n' + uk + (e ? '\n\n' + String(e.message || e).slice(0, 300) : ''); document.body.append(d); };
+const t = document.createElement('canvas').getContext('webgl2'); if (!t) fail('Потрібен браузер із WebGL 2: свіжий Chrome, Edge або Firefox. Увімкніть апаратне прискорення.', 'WebGL 2 is required: a recent Chrome, Edge or Firefox with hardware acceleration switched on.');
+else { t.getExtension('WEBGL_lose_context')?.loseContext(); startGame(cv, root).catch(e => { console.error(e); fail('Не вдалося запустити гру.', 'The game could not start.', e); }); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Відеодрайвер перезапустився. Оновіть сторінку.', 'The graphics driver was reset. Please reload the page.'); }); }

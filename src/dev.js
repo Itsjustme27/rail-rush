@@ -1,0 +1,21 @@
+// Development page: world/fx/cars without the game. window.dev.shot({...}) renders one still. Missing modules are stubbed by the builder.
+import * as THREE from 'three';
+import { createRenderer } from './core/render.js'; import { U, lit } from './core/shared.js'; import { createSky, setPreset, PRESETS } from './core/sky.js'; import * as T from './track.js';
+import * as W from './world/index.js'; import * as X from './fx/index.js'; import * as C from './cars.js';
+const cv = document.getElementById('view') || document.body.appendChild(document.createElement('canvas')); document.getElementById('ui')?.remove(); document.body.style.margin = 0;
+const R = createRenderer(cv); R.setTier('high'); const sky = createSky(); R.scene.add(sky); const ctx = { R, U, THREE, T, lit };
+const blankCar = (s, d) => { const p = T.point(s, d), a = T.at(s); return { s, d, x: p.x, y: p.y, z: p.z, h: a.h, vx: a.tx * 55, vy: 0, vz: a.tz * 55, speed: 55, slipAngle: 0, onGround: true, brake: 0, throttle: 1, landT: -1, wheels: [0, 1, 2, 3].map(i => ({ x: p.x + a.lx * (i % 2 ? -.8 : .8) + a.tx * (i < 2 ? 1.3 : -1.34), y: p.y, z: p.z + a.lz * (i % 2 ? -.8 : .8) + a.tz * (i < 2 ? 1.3 : -1.34), slip: 0, contact: true })) }; };
+let world, fx, cars; window.dev = { R, T, U, THREE, setPreset, PRESETS,
+  async init() { const t = performance.now(); setPreset('golden'); world = W.createWorld ? await W.createWorld(ctx, p => 0) : null; if (!world) stub(); fx = X.createFx ? await X.createFx(ctx) : null; cars = C.loadCars ? await C.loadCars(ctx) : null; dev.world = world; dev.fx = fx; dev.cars = cars; return Math.round(performance.now() - t); },
+  /** o: {s,d,t,preset,tier, cam:{back,side,up,look,lookUp,fov} (relative to the route at s) or pos:[x,y,z],at:[x,y,z], w,h, ev:{boom,express}, hits:{id:{...}}, warm: seconds of fx to simulate before the still, slip } */
+  shot(o) {
+    { const id = o.preset || "golden"; if (dev.preset !== id) { setPreset(id); world?.setPreset?.(id); fx?.setPreset?.(id); dev.preset = id; } } R.exposure = PRESETS[o.preset || 'golden'].exposure; if (o.tier) R.setTier(o.tier); world?.setQuality?.(R.q); fx?.setQuality?.(R.q);
+    const s = o.s ?? 60, d = o.d ?? 0, c = { back: 7, side: 0, up: 2.2, look: 20, lookUp: 1, fov: 62, ...(o.cam || {}) }, k = R.camera; R.size(o.w || 1280, o.h || 720);
+    const a = T.point(s - c.back, d + c.side), b = T.point(s + c.look, d + (c.lookSide || 0)); k.position.set(a.x, a.y + c.up, a.z); k.fov = c.fov; let L = new THREE.Vector3(b.x, b.y + c.lookUp, b.z); if (o.pos) { k.position.fromArray(o.pos); L.fromArray(o.at); } if (!Number.isFinite(k.position.y)) k.position.y = T.DECK_Y + c.up; if (!Number.isFinite(L.y)) L.y = T.DECK_Y + c.lookUp; k.lookAt(L); k.updateMatrixWorld(true);
+    const p = T.point(s, d), A = T.at(s); R.focus.set(p.x, Number.isFinite(p.y) ? p.y : T.DECK_Y, p.z); R.ahead = new THREE.Vector3(A.tx, 0, A.tz); R.setProbeAt(s);
+    const f = { t: o.t ?? 10, dt: 1 / 60, s, camera: k, cam: k.position, ev: { boom: Infinity, express: Infinity, ...(o.ev || {}) }, hits: o.hits || {}, cars: o.nocar ? [] : [blankCar(s, d)], preset: o.preset || 'golden' };
+    for (const w of f.cars[0]?.wheels || []) w.slip = o.slip || 0; const n = Math.round((o.warm || 0) * 60), v = f.cars[0]; const px = v && { x: v.x, z: v.z };
+    for (let i = n; i > 0; i--) { const e = i / 60; f.t = (o.t ?? 10) - e; if (v) { const q = blankCar(Math.max(1, s - 55 * e), d); q.wheels.forEach(w => w.slip = o.slip || 0); f.cars[0] = q; } fx?.update?.(f); }
+    f.t = o.t ?? 10; U.uTime.value = f.t; if (v) f.cars[0] = v; world?.update?.(f); fx?.update?.(f); R.forceShadow = true; R.cut(); R.render(); R.ahead && 0; return { ...R.stats, w: R.w, h: R.h, gl: R.gl.getContext().getError() };
+  } };
+function stub() { const p = []; for (let s = 0; s < T.LEN - 6; s += 5) { if (T.inGap(s) || T.inGap(s + 5)) continue; const q = [T.point(s, 6), T.point(s, -6), T.point(s + 5, 6), T.point(s + 5, -6)].map(a => [a.x, a.y, a.z]); p.push(...q[0], ...q[1], ...q[2], ...q[1], ...q[3], ...q[2]); } const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, lit({ color: false, uv: false, surf: 's.albedo=vec3(.05);s.rough=.2;s.refl=.7;', spec: true })); m.frustumCulled = false; R.scene.add(m); R.addCaster(m); }
