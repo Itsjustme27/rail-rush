@@ -20,9 +20,9 @@ export const PRESETS = {
   snowfall: { sun: dir(58, 30), sunCol: [1.25, 1.20, 1.20], sky: [.62, .70, .84], hor: [.58, .63, .72], gnd: [.34, .36, .40], fog: [.60, .65, .74], fogSun: [.80, .78, .80], fogK: [.00105, .007, -112, .985], wet: .55, night: .18, rain: 0, exposure: .94,
     zen: [.38, .43, .52], mid: [.50, .55, .64], low: [.68, .71, .78], glow: [.35, .32, .30], disc: 0, cloud: [.70, .74, .82], cloudD: [.36, .40, .48], cover: .95 },
   // Desert Highway
-  sunset: { sun: dir(50, 9.5), sunCol: [7.4, 3.35, 1.30], sky: [.50, .52, .82], hor: [.98, .58, .42], gnd: [.42, .24, .14], fog: [.78, .50, .42], fogSun: [2.7, 1.20, .46], fogK: [.000105, .011, -4, .90], wet: 0, night: 0, rain: 0, exposure: .82,
+  sunset: { sun: dir(74, 13), sunCol: [7.4, 3.35, 1.30], sky: [.50, .52, .82], hor: [.98, .58, .42], gnd: [.42, .24, .14], fog: [.78, .50, .42], fogSun: [2.7, 1.20, .46], fogK: [.000105, .011, -4, .90], wet: 0, night: 0, rain: 0, exposure: .82,
     zen: [.10, .15, .40], mid: [.62, .38, .44], low: [2.0, .82, .32], glow: [4.6, 1.75, .52], disc: 300, cloud: [2.5, 1.02, .52], cloudD: [.42, .22, .30], cover: .46 },
-  sandstorm: { sun: dir(50, 20), sunCol: [2.5, 1.45, .70], sky: [.66, .48, .32], hor: [.86, .56, .34], gnd: [.38, .24, .14], fog: [.74, .46, .26], fogSun: [1.45, .84, .42], fogK: [.00115, .006, -4, .985], wet: 0, night: .12, rain: 0, exposure: .90,
+  sandstorm: { sun: dir(74, 22), sunCol: [2.5, 1.45, .70], sky: [.66, .48, .32], hor: [.86, .56, .34], gnd: [.38, .24, .14], fog: [.74, .46, .26], fogSun: [1.45, .84, .42], fogK: [.00115, .006, -4, .985], wet: 0, night: .12, rain: 0, exposure: .90,
     zen: [.40, .27, .18], mid: [.62, .40, .24], low: [.88, .55, .30], glow: [1.1, .62, .28], disc: 6, cloud: [.92, .60, .36], cloudD: [.42, .28, .18], cover: .88 },
 };
 export const SKYU = { uZen: { value: new THREE.Vector3() }, uMid: { value: new THREE.Vector3() }, uLow: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() }, uCl: { value: new THREE.Vector3() }, uClD: { value: new THREE.Vector3() }, uSk: { value: new THREE.Vector4() } };
