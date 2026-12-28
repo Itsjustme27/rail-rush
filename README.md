@@ -1,6 +1,6 @@
 # RAIL RUSH
 
-An arcade driving game in the Alps: race through a tunnel, across the decks of freight trains and off an exploding bridge. It is one HTML file that runs in the browser.
+An arcade driving game in the Alps: race through a tunnel, across the decks of freight trains and off an exploding bridge. It runs in the browser.
 
 **[▶ Play it here](https://sabangiri7.github.io/rail-rush/)**
 
@@ -49,7 +49,7 @@ A computer with a keyboard or gamepad and a recent browser with WebGL 2. The gam
 
 If it stutters, lower **Settings → Graphics → Resolution** or **Graphics quality**.
 
-**To play offline:** download `index.html` and open it.
+**To play offline:** download [`Rail-Rush.html`](https://sabangiri7.github.io/rail-rush/Rail-Rush.html) (right-click, **Save link as**) and open it. It holds the whole game in one file.
 
 ## Building from source
 
@@ -63,7 +63,7 @@ npm install
 npm run build
 ```
 
-This writes `dist/Rail-Rush.html`. To update the published game, run `npm run publish-page`, which rebuilds `index.html`, then commit it.
+This writes `dist/Rail-Rush.html`. To update the published game, run `npm run publish-page`, then commit the result. It writes the website (`index.html` and `game.js`, which load `assets/` in stages: your car first, the other cars and the music in the background) and the offline file `Rail-Rush.html`.
 
 | Folder | Contents |
 | --- | --- |

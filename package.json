@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
-    "publish-page": "node build.mjs --out index.html",
+    "publish-page": "node build.mjs --web && node build.mjs --out Rail-Rush.html",
     "test": "node tools/test_physics.mjs"
   },
   "devDependencies": {
