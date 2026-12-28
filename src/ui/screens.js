@@ -17,7 +17,7 @@ export function createScreens(ctx) {
   let stop = null, tipT = 0, tipI = 0;
 
   // ------------------------------------------------------------ loading
-  let prog = 0, ptext = 'p_engine'; const TIPS = [0, 1, 2, 3, 4, 5, 6, 7], TIPS2 = [0, 8, 1, 9, 2, 10, 5, 6];
+  let prog = 0, ptext = 'p_engine'; const TIPS = [0, 1, 2, 3, 4, 5, 6, 7], TIPS2 = [0, 8, 1, 9, 2, 5, 6, 8];
   const loading = { keep: false,
     html: d => `<div class="full">${poster({ trainAt: 0, coaches: 6, seed: 5 })}</div>${d?.map && d.map !== 'rail' ? `<div class="full ld-map">${pic(d.map)}<div class="ld-mn a"><small>${L(mapById(d.map).place)}</small><b>${L(mapById(d.map).name)}</b></div></div>` : ''}<div class="ld-logo a">${logo({ rails: 2600 })}</div><div class="ld-foot"><div class="ld-pc"><b>0</b><i>%</i></div><div class="ld-tx"><div class="ld-st"></div><div class="ld-tip"><em>${t('tip')}</em><span></span></div></div></div>`,
     mount(n, d) { pictures(n); const tip = () => { const s = n.querySelector('.ld-tip span'); s.textContent = t('tip' + (d?.map && d.map !== 'rail' ? TIPS2 : TIPS)[tipI % 8]); s.classList.remove('swp'); void s.offsetWidth; s.classList.add('swp'); tipI++; }; tip(); clearInterval(tipT); tipT = setInterval(tip, 6500); this.progress(prog, ptext, n); }, leave() { clearInterval(tipT); },

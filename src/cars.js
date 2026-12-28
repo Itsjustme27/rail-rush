@@ -18,12 +18,13 @@ const FDECL = `uniform highp sampler2DArray uTex;uniform vec4 uPaint,uCarL,uIn;u
 uniform sampler2D uCol,uMask;vec2 dUx,dUy;vec3 tex_(float l){vec3 c=textureGrad(uTex,vec3(vUv,l),dUx,dUy).rgb;return c*c;}
 vec3 dWx,dWy;vec3 bump(vec3 n,float l,float k){vec3 dp1=dWx,dp2=dWy;vec2 d1=dUx,d2=dUy;vec3 a=cross(dp2,n),b=cross(n,dp1);vec3 T=a*d1.x+b*d2.x,B=a*d1.y+b*d2.y;float m=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));vec3 t=textureGrad(uTex,vec3(vUv,l),d1,d2).xyz*2.-1.;return normalize(n+k*(T*t.x+B*t.y)*m);}
 // uCarL: tail 0..1, brake 0..1, head lamps, amber.  uIn: tunnel 0..1, lamp glow colour strength.. ; uLamp: direction to the nearest tunnel lamp * strength
+float coatR=.03;   // blur of the clear coat's reflections
 vec3 carShade(Surf s,vec3 w){vec3 v=normalize(uCam-w),n=s.n;float nv=max(dot(n,v),.02);float sun=1.-uIn.x;float sh=shadowAt(w,n)*sun;float nl=max(dot(n,uSunDir),0.);
  vec3 amb=ambient(n)*mix(1.,.10,uIn.x)+vec3(1.,.62,.30)*uIn.y*(.35+max(dot(n,uLamp),0.)*1.6);vec3 L=uSunCol*nl*sh+amb*mix(s.ao,.5+.5*s.ao,uIn.z)+pointLights(w,n);
  vec3 f0=mix(vec3(.04),s.albedo,s.metal);vec2 b=envBRDF(s.rough,nv);vec3 r=reflect(-v,n);float gap=smoothstep(.05,.32,s.ao)*smoothstep(-.12,.06,dot(n,v)),occ=clamp(s.ao*1.5-.12+.2*r.y,0.,1.)*gap;nl*=.15+.85*gap;
  vec3 e=envMap(r,s.rough);if(uIn.y>0.)e+=vec3(1.,.62,.30)*uIn.y*7.*pow(max(dot(r,uLamp),0.),mix(90.,6.,s.rough));
  vec3 c=s.albedo*(1.-s.metal)*L+e*(f0*b.x+b.y)*occ+uSunCol*f0*25.*ggx(n,v,uSunDir,max(s.rough,.12),.04)*nl*sh;
- if(s.coat>0.){float F=.04+.96*pow(1.-nv,5.);F*=s.coat*occ;vec3 ce=envMap(r,.03);if(uIn.y>0.)ce+=vec3(1.,.62,.30)*uIn.y*16.*smoothstep(.93,.99,dot(r,uLamp));c=c*(1.-F)+ce*F+uSunCol*ggx(n,v,uSunDir,.13,.04)*nl*sh*s.coat;}
+ if(s.coat>0.){float F=.04+.96*pow(1.-nv,5.);F*=s.coat*occ;vec3 ce=envMap(r,coatR);if(uIn.y>0.)ce+=vec3(1.,.62,.30)*uIn.y*16.*smoothstep(.93,.99,dot(r,uLamp));c=c*(1.-F)+ce*F+uSunCol*ggx(n,v,uSunDir,max(.13,coatR),.04)*nl*sh*s.coat;}
  return c+s.emit;}`;
 const KIND = `dUx=dFdx(vUv);dUy=dFdy(vUv);dWx=dFdx(vW);dWy=dFdy(vW);float k=vA.w;s.albedo=vA.rgb;s.rough=clamp(vB.x,.04,1.);s.metal=vB.y;s.coat=vB.z;s.ao=vAO;
 if(k<.5){}else if(k<1.5){s.albedo=uPaint.rgb;s.metal=uPaint.w;s.rough=.38;s.coat=1.;}
@@ -39,7 +40,7 @@ else if(k<12.5){s.albedo=vec3(.016)+tex_(4.)*.10;s.n=bump(s.n,5.,.8);}
 else if(k<13.5){s.albedo=vec3(.010)+tex_(2.)*.55;s.n=bump(s.n,3.,.6);}
 else if(k<14.5){s.emit=vec3(.80,.90,1.)*uCarL.z*.6;}
 else if(k>19.5){vec3 t=textureGrad(uCol,vUv,dUx,dUy).rgb,q=textureGrad(uMask,vUv,dUx,dUy).rgb;float pa=smoothstep(.15,.85,q.r),gl=smoothstep(.3,.7,q.g),tl=smoothstep(.72,.92,q.b),hd=smoothstep(.25,.45,q.b)*(1.-tl);
- s.albedo=mix(mix(t,vec3(.007,.008,.010),gl),uPaint.rgb*t.g*2.,pa);s.metal=uPaint.w*pa;s.rough=mix(mix(.60,.38,pa),.06,gl);s.coat=max(pa,max(gl,(tl+hd)*.8));s.emit=vec3(1.,.035,.012)*tl*(.12+uCarL.x*1.3+uCarL.y*7.)+vec3(.80,.90,1.)*hd*t.g*uCarL.z*.55;}
+ s.albedo=mix(mix(t,vec3(.007,.008,.010),gl),uPaint.rgb*t.g*2.,pa);s.metal=uPaint.w*pa*.45;s.rough=mix(mix(.60,.46,pa),.08,gl);coatR=mix(.17,.05,gl);s.coat=max(pa,max(gl,(tl+hd)*.8));s.emit=vec3(1.,.035,.012)*tl*(.12+uCarL.x*1.3+uCarL.y*7.)+vec3(.80,.90,1.)*hd*t.g*uCarL.z*.55;}
 else {s.emit=vec3(.35,.004,.002)*uCarL.y;}`;
 function material(kind, u) {
   const base = { car: true, color: false, uniforms: { ...TX, ...u }, vdecl: VDECL, vert: VERT, fdecl: FDECL, shade: 'carShade(s,vW)' };

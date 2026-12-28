@@ -58,9 +58,9 @@ const SEC = [                               // names for UI, split times and mus
   { s: 3900, id: 'lake', uk: 'Озеро', en: 'Lakeside' }];
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, sst = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
 const DEAD = { a: -9, b: -9, h: 0 };
-/** def: rows, y0, start, finish, sections, tunnels [{a, b}], bank (limit), flat(s) 0..1 factor of the bank, after(route) to change heights, solids, props, patches [[s0, s1, d0, d1, kind]], traffic, grip {preset: 0..1}, ... */
+/** def: rows, y0, start, finish, sections, tunnels [{a, b}], bank (limit), flat(s) 0..1 factor of the bank, after(route) to change heights, solids, props, patches [[s0, s1, d0, d1, kind]], grip {preset: 0..1}, ... */
 export function makeRoute(def) {
-  const R = { gap: DEAD, ramp1: DEAD, ramp2: DEAD, tunnels: [], boom: Infinity, express: { trig: Infinity, s0: 0, v: 0, len: 0 }, solids: [], props: [], patches: [], traffic: [], grip: {}, start: 60, bank: .085, ...def }, ROWS = R.rows, LEN = R.LEN = ROWS.reduce((a, r) => a + r[0], 0), N = R.N = Math.round(LEN / DS) + 1, F = () => new Float64Array(N), X = R.X = F(), Y = R.Y = F(), Z = R.Z = F(), H = R.H = F(), C = R.C = F(), HW = R.HW = F(), BANK = R.BANK = F(), KIND = R.KIND = new Uint8Array(N);
+  const R = { gap: DEAD, ramp1: DEAD, ramp2: DEAD, tunnels: [], boom: Infinity, express: { trig: Infinity, s0: 0, v: 0, len: 0 }, solids: [], props: [], patches: [], grip: {}, start: 60, bank: .085, ...def }, ROWS = R.rows, LEN = R.LEN = ROWS.reduce((a, r) => a + r[0], 0), N = R.N = Math.round(LEN / DS) + 1, F = () => new Float64Array(N), X = R.X = F(), Y = R.Y = F(), Z = R.Z = F(), H = R.H = F(), C = R.C = F(), HW = R.HW = F(), BANK = R.BANK = F(), KIND = R.KIND = new Uint8Array(N);
   const c = F(), g = F(), w = F(); let i0 = 0, acc = 0; Y[0] = R.y0 || 0; H[0] = R.h0 || 0;
   for (const r of ROWS) { acc += r[0]; const i1 = Math.min(N, Math.round(acc / DS) + 1); for (let i = i0; i < i1; i++) { c[i] = r[1]; g[i] = r[2]; w[i] = r[3]; KIND[i] = r[4]; } i0 = i1; }
   const blur = (a, R) => { const o = F(); for (let i = 0; i < N; i++) { let s = 0, q = 0; for (let k = -R; k <= R; k++) { const v = 1 + Math.cos(Math.PI * k / (R + 1)), j = clamp(i + k, 0, N - 1); s += a[j] * v; q += v; } o[i] = s / q; } return o; };
@@ -82,14 +82,12 @@ export const railD = s => RAIL_D + 4 * sst(2600, 2715, s);     // the express tr
 export const DECK_Y = RAIL.Y[1700], PLATE_Y = RAIL.Y[2200];
 export const Y_RAIL = DECK_Y - 1.25;                    // rail head level on both viaducts, constant s 1400..2760; ballast top about Y_RAIL-.20. Wagon tracks at d=+-3.05, tanker at TANKER.d, express at RAIL_D
 // ---------------------------------------------------------------- the route in use
-export let ROUTE, LEN, N, X, Y, Z, H, C, HW, BANK, KIND, SECTIONS, SOLIDS, PROPS, PATCHES, TRAFFIC, TUNNELS, TUNNEL, GAP, RAMP1, RAMP2, START, FINISH, EXPRESS, BOOM_S;
-export function use(r) { ROUTE = r; ({ LEN, N, X, Y, Z, H, C, HW, BANK, KIND, sections: SECTIONS, solids: SOLIDS, props: PROPS, patches: PATCHES, traffic: TRAFFIC, tunnels: TUNNELS, gap: GAP, ramp1: RAMP1, ramp2: RAMP2, start: START, finish: FINISH, express: EXPRESS, boom: BOOM_S } = r); TUNNEL = TUNNELS[0] || DEAD; return r; }
+export let ROUTE, LEN, N, X, Y, Z, H, C, HW, BANK, KIND, SECTIONS, SOLIDS, PROPS, PATCHES, TUNNELS, TUNNEL, GAP, RAMP1, RAMP2, START, FINISH, EXPRESS, BOOM_S;
+export function use(r) { ROUTE = r; ({ LEN, N, X, Y, Z, H, C, HW, BANK, KIND, sections: SECTIONS, solids: SOLIDS, props: PROPS, patches: PATCHES, tunnels: TUNNELS, gap: GAP, ramp1: RAMP1, ramp2: RAMP2, start: START, finish: FINISH, express: EXPRESS, boom: BOOM_S } = r); TUNNEL = TUNNELS[0] || DEAD; return r; }
 /** inside a tunnel 0..1, soft over k metres at both mouths */
 export function tunnelAt(s, k = 12, out = 2) { let t = 0; for (const q of TUNNELS) if (s > q.a - out && s < q.b + out) t = Math.max(t, (q.k || 1) * sst(q.a - out, q.a + k, s) * (1 - sst(q.b - k, q.b + out, s))); return t; }
 /** surface kind under a wheel: patches of snow or sand lie on top of the road */
 export function kindAt(s, d) { for (const p of PATCHES) if (s > p[0] && s < p[1] && d > p[2] && d < p[3]) return p[4]; return KIND[clamp(s / DS, 0, N - 1) | 0]; }
-/** place of a vehicle of the ordinary traffic at time t */
-export const trafficS = (q, t) => q.s + q.v * t;
 /** interpolated centre line; o: {x,y,z, h, tx,tz, lx,lz, grade, curv, hw, bank, kind} */
 export function at(s, o = {}) {
   const u = clamp(s / DS, 0, N - 1.001), i = u | 0, f = u - i, j = i + 1, L = (A) => A[i] + (A[j] - A[i]) * f;

@@ -16,7 +16,6 @@ const D = {
   tip7: ['Проїдь упритул до зустрічного експреса: це найдорожчий трюк траси.', 'Pass close to the oncoming express: it is the most valuable skill on the route.'],
   tip8: ['Сніг і пісок на дорозі забирають зчеплення: перетинай їх прямо й без гальм.', 'Snow and sand on the road take away grip: cross them straight and off the brakes.'],
   tip9: ['Гальмуй перед шпилькою, а не в ній.', 'Brake before a hairpin, not in it.'],
-  tip10: ['Повільні машини їдуть передбачувано: обирай вільну смугу заздалегідь.', 'Slow traffic is predictable: pick the free lane early.'],
   // main menu
   race: ['Гонка', 'Race'], race_s: ['Чотири траси, чотири суперники', 'Four maps, four rivals'], time: ['На час', 'Time attack'], time_l: ['Гонка на час', 'Time attack'], time_s: ['Ти, траса і привид найкращого заїзду', 'You, the route and the ghost of your best run'],
   garage: ['Гараж', 'Garage'], garage_s: ['Одинадцять автомобілів', 'Eleven cars'], settings: ['Налаштування', 'Settings'], settings_s: ['Графіка, звук, допомога', 'Graphics, sound, assists'], controls: ['Керування', 'Controls'], controls_s: ['Клавіатура і геймпад', 'Keyboard and gamepad'], credits: ['Автори', 'Credits'], credits_s: ['Моделі, ліцензії', 'Models, licences'],

@@ -1,4 +1,4 @@
-// What the newer maps share: registering and culling of meshes, route field, height field with its quadtree mesh, road ribbon, verges, drifts, traffic, clean-up.
+// What the newer maps share: registering and culling of meshes, route field, height field with its quadtree mesh, road ribbon, verges, drifts, clean-up.
 import * as THREE from 'three';
 import * as T from '../track.js';
 import { MB } from '../world/geo.js'; import { makeMats } from '../world/mats.js';
