@@ -19,19 +19,21 @@ export class Powertrain {
 }
 export class EngineAudio {
   /** kit: { ctx, G, LP, par, set, synth }, bank: function that creates the sample version, warm: engine is already running */
-  constructor(kit, P, to, o = {}) {
-    this.kit = kit; this.P = P; this.id = P.id; this.pt = new Powertrain(P, o.warm); this.out = kit.G(0, to); this.strip = new Strip(kit, this.out.n); this.lv = {}; this.mask = {}; this.g = {}; this.age = 0; this.a = null; this.gain = 0;
-    if (kit.synth) { this.synth = new EngineSynth(kit.ctx, P); this.q = {}; for (const k in this.synth.p) this.q[k] = kit.par(this.synth.p[k]); for (const k of LAYERS) { this.g[k] = kit.G(0, this.strip.in); this.synth.connect(k, this.g[k].n); } } else if (o.bank) this.bank = o.bank(this.strip.in);
+  constructor(kit, P, to, o = {}) {      // o.fx: bus of the pops (effects volume), o.pop(e, gain): plays a pop when only the loops are available
+    this.kit = kit; this.P = P; this.id = P.id; this.pt = new Powertrain(P, o.warm); this.out = kit.G(0, to); this.strip = new Strip(kit, this.out.n); this.lv = {}; this.mask = {}; this.g = {}; this.a = null; this.pop = o.pop; this.fx = kit.G(0, o.fx || to); this.fl = kit.LP(20000, this.fx.n); this.gain = 0;
+    if (kit.synth) { this.synth = new EngineSynth(kit.ctx, P); this.q = {}; for (const k in this.synth.p) this.q[k] = kit.par(this.synth.p[k]); for (const k of LAYERS) { this.g[k] = kit.G(0, k === 'backfire' ? this.fl.n : this.strip.in); this.synth.connect(k, this.g[k].n); } } else if (o.bank) this.bank = o.bank(this.strip.in);
   }
   get backend() { return this.synth ? 'live model (AudioWorklet)' : this.bank ? 'pre-rendered loops' : 'none'; }
+  /** e: event of Backfire.step() */
+  backfire(e) { if (this.dead || !this.P.backfire || this.gain <= 0) return; if (this.synth) this.synth.hit({ p: e.p, kind: e.kind, pitch: e.pitch * this.pitch, delay: .006 * Math.random() }); else if (this.mask.backfire !== false) this.pop?.(e, this.gain); }
   shift(dir) { this.pt.shift(dir); } jolt(k) { this.pt.jolt(k); }
   update(a, dt, gain = 1, pitch = 1) {
     const { set } = this.kit, pt = this.pt, V = VIEWS[a.view] || VIEWS.chase, c = a.cam; this.a = a; pt.step(a, dt); const far = c && (a.view === 'far' || !a.view), d = far ? num(c.dist, 6) : 6, dop = far ? doppler(num(c.rel), .8, 1.25) : 1, front = far ? num(c.front) : -1, p = pitch * dop;
-    const L = layerLevels(this.P, Math.max(pt.r, this.P.idleRel), pt.load, V, this.lv), k = gain * distanceGain(d, 9, .8); this.gain = k; set(this.out, k, .035); this.strip.set(far ? num(c.pan) * .7 : 0, Math.min(V.lp, 3000 + 17000 * distanceGain(d, 14, .9)), .06);
+    const L = layerLevels(this.P, Math.max(pt.r, this.P.idleRel), pt.load, V, this.lv), k = gain * distanceGain(d, 9, .8); this.gain = k; this.pitch = Math.max(.5, pitch); set(this.out, k, .035); set(this.fx, k, .035); set(this.fl, V.lp, .06); this.strip.set(far ? num(c.pan) * .7 : 0, Math.min(V.lp, 3000 + 17000 * distanceGain(d, 14, .9)), .06);
     if (this.synth) {
       const q = this.q, now = this.kit.ctx.currentTime; set(q.rpm, pt.r * this.P.red * p, .012); set(q.load, pt.load, .010); set(q.v, Math.abs(num(a.speed)) * p, .03); if (q.gear.v !== pt.gear) { q.gear.v = pt.gear; q.gear.p.setValueAtTime(pt.gear, now); } if (q.cut.v !== pt.cut) { q.cut.v = pt.cut; q.cut.p.setValueAtTime(pt.cut, now); } if (q.run.v !== pt.run) { q.run.v = pt.run; q.run.p.setValueAtTime(pt.run, now); }
       if (front > 0) { L.exhaust *= 1 - .35 * front; L.intake *= 1 + .5 * front; } for (const n of LAYERS) set(this.g[n], this.mask[n] === false ? 0 : L[n], .03);
     } else if (this.bank) this.bank.set(pt.r, Math.abs(pt.load), pt.run > 1 ? pt.cut ? .3 : 1 : 0, p);
   }
-  stop(tc = .06) { if (this.dead) return; this.dead = true; const { ctx, set } = this.kit, t = ctx.currentTime + tc * 8; set(this.out, 0, tc); if (this.synth) this.synth.stop(t); if (this.bank) this.bank.stop(tc); setTimeout(() => { this.strip.free(); this.out.n.disconnect(); }, tc * 8000 + 300); }
+  stop(tc = .06) { if (this.dead) return; this.dead = true; const { ctx, set } = this.kit, t = ctx.currentTime + tc * 8; set(this.out, 0, tc); set(this.fx, 0, tc); if (this.synth) this.synth.stop(t); if (this.bank) this.bank.stop(tc); setTimeout(() => { this.strip.free(); this.out.n.disconnect(); this.fx.n.disconnect(); this.fl.n.disconnect(); }, tc * 8000 + 300); }
 }

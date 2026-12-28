@@ -1,7 +1,7 @@
 // Engine from pre-rendered loops (tools/audio/engines.py; these are renderings of a physical model, not recordings). Cheap: used for rivals and when the browser has no AudioWorklet.
 // All loops of an engine start together on cylinder 1 and are always sped up by the same factor, so they stay in phase while they are cross-faded.
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, sst = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-export const ENG = { v8: { g: 1.02, off: .62, pop: .88, idle: .30, cut: 1 }, f6: { g: 1.00, off: .58, pop: 1.22, idle: .26, cut: 1 }, v12: { g: .98, off: .58, pop: 1.12, idle: .26, cut: 1 },
+export const ENG = { v8: { g: 1.02, off: .62, idle: .30, cut: 1 }, f6: { g: 1.00, off: .58, idle: .26, cut: 1 }, v12: { g: .98, off: .58, idle: .26, cut: 1 },
   ev1: { g: .86, off: .60, idle: 0, inv: [8200, [[0, .0045], [1, .003], [-1, .003]], 700] }, ev2: { g: .96, off: .62, idle: 0, inv: [4700, [[0, .010], [1, .009], [-1, .009]], 1500] } };
 function bands(rel, r, w) { const n = rel.length; for (let i = 0; i < n; i++) w[i] = 0; if (r <= rel[0]) w[0] = 1; else if (r >= rel[n - 1]) w[n - 1] = 1; else { let i = 0; while (r > rel[i + 1]) i++; const f = Math.log(r / rel[i]) / Math.log(rel[i + 1] / rel[i]); w[i] = 1 - f; w[i + 1] = f; } return w; }
 export class EngineSamples {

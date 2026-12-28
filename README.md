@@ -10,6 +10,7 @@ An arcade driving game in the Alps: race through a tunnel, across the decks of f
 
 - Five supercars, each with its own handling, sound and paint colours
 - Engine sound calculated live, cylinder by cylinder, with a sound lab (F8) to hear every layer
+- Exhaust pops, bangs and short flames from the tailpipes of the combustion cars, each car with its own settings
 - Race against four rivals at four difficulty levels, or time attack against your own ghost
 - Golden hour, storm and night
 - Rewind, drift and stunt scoring, records and experience levels

@@ -4,7 +4,7 @@
 //   tyres, hits, brakes - [effects volume] -+-- world (tunnel, slow motion) -- scene --+
 //   road, wind, rain, train [environment] --+                                          +-- gate -- [master] -- compressor -- limiter
 //   interface, explosion - [effects volume] --- music - [music volume] ----------------+
-import { K } from '../track.js'; import { profileOf, LAYERS } from './VehicleAudioProfiles.js'; import { prepareSynth } from './EngineSynth.js'; import { EngineSamples } from './EngineSamples.js'; import { EngineAudio } from './EngineAudio.js'; import { createEffects, tunnelIR, brakeLoop } from './AudioEffects.js'; import { createMusic } from './MusicPlayer.js'; import { doppler, distanceGain, airCutoff, Strip } from './SpatialAudio.js';
+import { K } from '../track.js'; import { profileOf, LAYERS } from './VehicleAudioProfiles.js'; import { prepareSynth } from './EngineSynth.js'; import { EngineSamples } from './EngineSamples.js'; import { EngineAudio } from './EngineAudio.js'; import { Backfire } from './Backfire.js'; import { createEffects, tunnelIR, brakeLoop } from './AudioEffects.js'; import { createMusic } from './MusicPlayer.js'; import { doppler, distanceGain, airCutoff, Strip } from './SpatialAudio.js';
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, sst = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); }, num = (x, d = 0) => Number.isFinite(x) ? x : d, SR = 48000;
 export const COMP = { threshold: -7, knee: 6, ratio: 10, attack: .003, release: .16 }; export const VOLUMES = ['master', 'engine', 'ambient', 'sfx', 'music'];
 
@@ -30,15 +30,15 @@ export function createAudio(loadAsset, opt = {}) {
   function build() {
     N = {}; const clip = ctx.createWaveShaper(), n = 4097, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < .8 ? a : .8 + .165 * Math.tanh((a - .8) / .165)); } clip.curve = cv; clip.connect(ctx.destination); N.out = clip;      // last safety: never above .965
     const half = G(.5, clip), cmp = ctx.createDynamicsCompressor(); for (const k in COMP) cmp[k].value = COMP[k]; const mk = G(MAKEUP, half.n); cmp.connect(mk.n);
-    N.master = G(0, cmp); N.gate = G(1, N.master.n); N.mvol = G(1, N.gate.n); N.svol = G(1, N.gate.n); N.ui = G(1, N.svol.n); N.big = G(1, N.svol.n); N.avol = G(1, N.gate.n); N.bigEnv = G(1, N.avol.n); N.bench = G(1, N.master.n); N.show = G(1, N.gate.n);
-    N.scene = G(0, N.gate.n); N.wlp = LP(20000, N.scene.n); N.world = G(1, N.wlp.n); N.vEng = G(1, N.world.n); N.duck = G(1, N.vEng.n); N.fx = G(1, N.world.n); N.elp = LP(20000, N.world.n); N.env = G(1, N.elp.n);
+    N.master = G(0, cmp); N.gate = G(1, N.master.n); N.mvol = G(1, N.gate.n); N.svol = G(1, N.gate.n); N.ui = G(1, N.svol.n); N.big = G(1, N.svol.n); N.avol = G(1, N.gate.n); N.bigEnv = G(1, N.avol.n); N.bench = G(1, N.master.n); N.benchFx = G(1, N.master.n); N.show = G(1, N.gate.n);
+    N.scene = G(0, N.gate.n); N.wlp = LP(20000, N.scene.n); N.world = G(1, N.wlp.n); N.vEng = G(1, N.world.n); N.duck = G(1, N.vEng.n); N.fx = G(1, N.world.n); N.pops = G(1, N.world.n); N.elp = LP(20000, N.world.n); N.env = G(1, N.elp.n);
     N.mduck = G(1, N.mvol.n); N.mlp = LP(20000, N.mduck.n); N.race = G(0, N.mlp.n); N.menu = G(0, N.mlp.n); N.sting = G(MUS, N.mvol.n);
     N.send = G(0); N.world.n.connect(N.send.n); N.conv = ctx.createConvolver(); N.conv.buffer = tunnelIR(ctx); N.conv.connect(N.wlp.n); N.sendOn = 0;
-    N.echo = G(0); N.vEng.n.connect(N.echo.n); const elp = LP(1300, N.wlp.n); for (const [t, p] of [[.173, -.8], [.291, .8]]) { const d = ctx.createDelay(.5), q = ctx.createStereoPanner(); d.delayTime.value = t; q.pan.value = p; N.echo.n.connect(d); d.connect(q); q.connect(elp.n); }      // the valley answers: two late dull reflections of the engine
+    N.echo = G(0); N.vEng.n.connect(N.echo.n); N.pops.n.connect(N.echo.n); const elp = LP(1300, N.wlp.n); for (const [t, p] of [[.173, -.8], [.291, .8]]) { const d = ctx.createDelay(.5), q = ctx.createStereoPanner(); d.delayTime.value = t; q.pan.value = p; N.echo.n.connect(d); d.connect(q); q.connect(elp.n); }      // the valley answers: two late dull reflections of the engine
     volumes(.01);
   }
   const MAKEUP = opt.makeup || .7415, MUS = .66;                       // MAKEUP undoes the automatic make-up gain that the Web Audio compressor adds with these settings (measured by tools/audio/test)
-  function volumes(tc = .05) { if (!N) return; const g = k => vol[k] ** 1.6; set(N.master, g('master'), tc); set(N.mvol, g('music'), tc); set(N.svol, g('sfx'), tc); set(N.fx, g('sfx'), tc); set(N.vEng, g('engine'), tc); set(N.show, g('engine'), tc); set(N.bench, g('engine'), tc); set(N.env, g('ambient'), tc); set(N.avol, g('ambient'), tc); }
+  function volumes(tc = .05) { if (!N) return; const g = k => vol[k] ** 1.6; set(N.master, g('master'), tc); set(N.mvol, g('music'), tc); set(N.svol, g('sfx'), tc); set(N.fx, g('sfx'), tc); set(N.pops, g('sfx'), tc); set(N.vEng, g('engine'), tc); set(N.show, g('engine'), tc); set(N.bench, g('engine'), tc); set(N.benchFx, g('sfx'), tc); set(N.env, g('ambient'), tc); set(N.avol, g('ambient'), tc); }
   // ---------------------------------------------------------------- sources
   function source(name, to, rate = 1, at = 0, off = null) {
     const q = B[name]; if (!q || q.c.bad) return null; const s = ctx.createBufferSource(); s.buffer = q.b; s.playbackRate.value = rate; s.connect(to); const a = (q.c.pre || 0) / SR;
@@ -48,7 +48,13 @@ export function createAudio(loadAsset, opt = {}) {
   const kit = { get ctx() { return ctx; }, get synth() { return synth; }, G, LP, par, set, source }, loopsKit = { get ctx() { return ctx; }, synth: false, G, LP, par, set, source };
   const engReady = id => !!id && meta && meta.engines && (done ? !!B[`e_${id}_0on`] : meta.engines[id].rel.every((_, i) => B[`e_${id}_${i}on`] && B[`e_${id}_${i}off`]));
   /** one engine; null while neither the live model nor the loops are ready */
-  function makeEngine(P, to, o = {}) { if (synth && !o.loops) try { return new EngineAudio(kit, P, to, o); } catch (e) { console.warn('engine model', e); synth = false; } return engReady(P.bank_) ? new EngineAudio(loopsKit, P, to, { ...o, bank: d => new EngineSamples(loopsKit, meta.engines[P.bank_].rel, P.bank_, d) }) : null; }
+  function makeEngine(P, to, o = {}) { if (synth && !o.loops) try { return new EngineAudio(kit, P, to, { fx: N.pops.n, ...o }); } catch (e) { console.warn('engine model', e); synth = false; } return engReady(P.bank_) ? new EngineAudio(loopsKit, P, to, { pop: (e, g) => popSample(P, e, g), ...o, bank: d => new EngineSamples(loopsKit, meta.engines[P.bank_].rel, P.bank_, d) }) : null; }
+  /** pop from the sample bank: rivals, and the player without AudioWorklet */
+  function popSample(P, e, gain, pan = 0, pitch = 1) { const X = P.backfire; if (gain > .02) play('pop', { gain: gain * X.level * (.25 + 1.1 * e.p), rate: clamp((X.body / 95) ** .7 * e.pitch * pitch * (e.kind === 'bang' ? .68 : e.kind === 'pop' ? 1 : 1.35), .4, 2.4), pan }); }
+  /** e: event of Backfire.step(). from: nothing = the player's car, else { id, dist, pan, rel } = a rival */
+  function backfire(e, from) {
+    if (!ctx || !N || bench || !/^(race|results)$/.test(scene)) return; if (!from) { eng?.backfire(e); return; } const P = profileOf(from.id); if (P?.backfire && from.dist < 90 && e.p > .2) popSample(P, e, .9 * distanceGain(from.dist, 5, 1.1), num(from.pan) * .9, doppler(num(from.rel)));
+  }
   function setCar(id) { const P = profileOf(id); if (!P || P.lab) return; if (car !== P.id) warm = false; car = P.id; if (!N || scene === 'menu') { if (eng) { eng.stop(); eng = null; } return; } if (eng) { if (eng.id === P.id && !eng.synth?.failed) return; eng.stop(); eng = null; } eng = makeEngine(P, N.duck.n, { warm }); warm = true; }
   function quiet() { fx.quiet(); for (const v of riv.values()) { v.e.stop(); setTimeout(() => v.strip.free(), 900); } riv.clear(); if (eng && scene === 'menu') { eng.stop(); eng = null; } endGarage(); endExpress(); }
   // garage: starts the engine and gives it two short bursts of throttle
@@ -90,7 +96,7 @@ export function createAudio(loadAsset, opt = {}) {
     // engine
     if (eng) {
       if (a.shift && live) eng.shift(a.shift < 0 ? -1 : 1); eng.update(a, dt, live * (1 + .10 * tun), slowRate); set(N.duck, boom >= 0 && boom < .9 && !rew ? .35 : 1, boom >= 0 && boom < .2 ? .02 : .30);
-      if (eng.bank && live) { const id = eng.P.bank_; if (a.shift && a.shift > 0) play('shift_' + id, { gain: .55 + .45 * rpm, rate: .8 + .25 * rpm }); if (a.boostPop && eng.bank.P.pop) play('pop', { gain: .55 + .5 * Math.random(), rate: eng.bank.P.pop * (.92 + .16 * Math.random()), pan: Math.random() * .4 - .2 }); }      // the live model makes both by itself
+      if (eng.bank && live && a.shift > 0) play('shift_' + eng.P.bank_, { gain: .55 + .45 * rpm, rate: .8 + .25 * rpm });      // the live model makes it by itself
     }
     // tyres, brakes, surface, air
     const s = a.surface | 0, deck = s === K.DECK ? 1 : s === K.RAILPLATE ? .62 : 0, k = live * gnd, L = (n, g, r, to) => fx.loop(n, g, r * slowRate, .05, to), brk = clamp(num(a.brake));
@@ -112,13 +118,13 @@ export function createAudio(loadAsset, opt = {}) {
     if (scene === 'race') mus.musicUpdate(a);
   }
   // ---------------------------------------------------------------- sound lab (AudioLab.js): meters for the game, and a bench that plays any engine by itself
-  let taps = null; const tap = n => { const q = ctx.createAnalyser(); q.fftSize = 2048; q.smoothingTimeConstant = 0; n.connect(q); return { q, n, b: new Float32Array(2048) }; }, untap = t => { try { t.n.disconnect(t.q); } catch (e) { /* source is gone */ } }, read = t => { t.q.getFloatTimeDomainData(t.b); let s = 0, p = 0; for (const x of t.b) { s += x * x; p = Math.max(p, Math.abs(x)); } return [Math.sqrt(s / 2048), p]; };
+  let benchFire = null, taps = null; const tap = n => { const q = ctx.createAnalyser(); q.fftSize = 2048; q.smoothingTimeConstant = 0; n.connect(q); return { q, n, b: new Float32Array(2048) }; }, untap = t => { try { t.n.disconnect(t.q); } catch (e) { /* source is gone */ } }, read = t => { t.q.getFloatTimeDomainData(t.b); let s = 0, p = 0; for (const x of t.b) { s += x * x; p = Math.max(p, Math.abs(x)); } return [Math.sqrt(s / 2048), p]; };
   const lab = {
     get engine() { return bench || garage?.e || eng; }, get benchOn() { return !!bench; }, get canSynth() { return synth; },
-    meters(on) { if (!on) { if (taps) { Object.values(taps.bus).forEach(untap); Object.values(taps.layer).forEach(untap); } taps = null; } else if (N && !taps) taps = { bus: { engine: tap(N.vEng.n), environment: tap(N.elp.n), effects: tap(N.fx.n), interface: tap(N.svol.n), music: tap(N.mvol.n), output: tap(N.out) }, layer: {}, of: null }; },
+    meters(on) { if (!on) { if (taps) { Object.values(taps.bus).forEach(untap); Object.values(taps.layer).forEach(untap); } taps = null; } else if (N && !taps) taps = { bus: { engine: tap(N.vEng.n), environment: tap(N.elp.n), effects: tap(N.fx.n), pops: tap(N.pops.n), interface: tap(N.svol.n), music: tap(N.mvol.n), output: tap(N.out) }, layer: {}, of: null }; },
     /** plays one engine alone and silences the game; null = back to the game */
-    bench(id, o = {}) { if (bench) { bench.stop(.04); bench = null; } const P = id && profileOf(id); if (!N) return false; set(N.gate, P ? 0 : 1, .05); if (P) { endGarage(); bench = makeEngine(P, N.bench.n, o); } return !!bench; },
-    step(a, dt) { if (!bench) return; if (a.shift) bench.shift(a.shift); bench.update({ view: 'garage', ...a }, dt, .85); },
+    bench(id, o = {}) { if (bench) { bench.stop(.04); bench = null; } const P = id && profileOf(id); if (!N) return false; set(N.gate, P ? 0 : 1, .05); if (P) { endGarage(); bench = makeEngine(P, N.bench.n, { fx: N.benchFx.n, ...o }); benchFire = new Backfire(P, 3); } return !!bench; },
+    step(a, dt) { if (!bench) return; if (a.shift) bench.shift(a.shift); bench.update({ view: 'garage', ...a }, dt, .85); if (a.fresh) benchFire.reset(); for (const e of benchFire.step(a, dt)) { bench.backfire(e); lab.onPop?.(e); } },
     solo(layers) { const e = lab.engine; if (e) for (const k of LAYERS) e.mask[k] = !layers || layers.includes(k); },
     read() {
       const e = lab.engine, o = { car: e ? e.P.name : '-', id: e?.id, arch: e?.P.arch, note: e?.P.note, backend: e ? e.backend : '-', context: ctx ? ctx.state : 'not started', layers: {}, levels: {}, loops: fx.active(), rivals: [...riv.keys()], nodes: stats() }; if (!e) return o;
@@ -132,7 +138,7 @@ export function createAudio(loadAsset, opt = {}) {
     build(); begin(); const model = (opt.loops ? Promise.resolve(false) : prepareSynth(ctx)).then(ok => { synth = ok; if (car && !eng) setCar(car); }); return inited = Promise.all([preload(), model]).then(() => { B.brake ||= { b: brakeLoop(ctx), c: { n: SR * 2, pre: 0, loop: 1 } }; if (car && !eng) setCar(car); begin(); });
   }
   return {
-    init, preload, play, setCar, setScene, update, startExpress, rev, lab,
+    init, preload, play, setCar, setScene, update, startExpress, rev, backfire, profile: profileOf, lab,
     resume() { return ctx && ctx.state !== 'running' && ctx.resume ? ctx.resume().catch(() => { }) : Promise.resolve(); }, suspend() { return ctx && ctx.state === 'running' && !opt.context ? ctx.suspend().catch(() => { }) : Promise.resolve(); },
     /** all 0..1. engine and ambient follow sfx when they are not given */
     setVolumes(q = {}) { for (const k of VOLUMES) { const v = q[k] ?? (k === 'engine' || k === 'ambient' ? q.sfx : undefined); if (Number.isFinite(v)) vol[k] = clamp(v); } volumes(); },

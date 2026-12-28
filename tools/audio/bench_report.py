@@ -1,7 +1,7 @@
 """Checks the renders of bench.mjs (or any <car>__<condition>.f32). usage: bench_report.py <dir> [spectrogram.png]
 clip: samples over -0.5 dBFS. click: strongest 1 ms burst above 9 kHz against its surroundings (dB). jump: largest level step between neighbouring 50 ms windows (dB). repeat: best self-similarity of the steady sound at lags 0.4-1.5 s, 1 = a loop."""
 import sys, os, glob, numpy as np, scipy.signal as sg
-SR = 48000; d = sys.argv[1]; CON = ['idle', 'low', 'mid', 'high', 'redline', 'accel', 'decel', 'upshift', 'downshift', 'start']; F = {}; bad = 0
+SR = 48000; d = sys.argv[1]; CON = ['idle', 'low', 'mid', 'high', 'redline', 'accel', 'decel', 'lift', 'upshift', 'downshift', 'start']; F = {}; bad = 0
 K = np.concatenate([sg.butter(2, 60, 'highpass', fs=SR, output='sos')]); hs = sg.butter(4, 9000, 'highpass', fs=SR, output='sos'); cars = sorted({os.path.basename(f).split('__')[0] for f in glob.glob(f'{d}/*__*.f32')}); edges = np.geomspace(40, 14000, 41)
 print('car               condition    RMS dB   peak dB  click  jump  repeat  centroid  <200Hz 200-1k 1-4k >4k')
 for c in cars:

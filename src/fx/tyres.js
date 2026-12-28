@@ -1,4 +1,4 @@
-// What the cars throw up: spray, drift smoke, puddle sheets (soft particles), sparks (streaks), skid marks (ribbon ring buffer), exhaust pops. Fixed pools, no allocations; frame-rate independent.
+// What the cars throw up: spray, drift smoke, puddle sheets (soft particles), sparks (streaks), skid marks (ribbon ring buffer). Fixed pools, no allocations; frame-rate independent.
 import * as THREE from 'three';
 import * as T from '../track.js';
 import { LIGHT, U, blendKeepAlpha } from '../core/shared.js';
@@ -8,7 +8,7 @@ const NC = 8;
 /** standing water across the lane: a deterministic pattern along the route, 0..1 */
 export const puddleAt = (s, d) => { const k = Math.floor(s / 17), h = Math.abs(Math.sin(k * 127.1 + 3.7) * 43758.5453) % 1, h2 = Math.abs(Math.sin(k * 311.7 + 1.3) * 24634.6345) % 1; if (h < .62) return 0; const c = (h2 - .5) * 7, u = (s / 17 - k - .5) * 2.6, v = (d - c) / 1.9; return clamp(1.4 - (u * u + v * v)); };
 const surfWet = s => s > T.TUNNEL.a + 22 && s < T.TUNNEL.b - 14 ? .12 : 1;
-export function createTyres(ctx, tex, glows) {
+export function createTyres(ctx, tex) {
   const { R } = ctx, quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3), qi = [0, 1, 2, 0, 2, 3];
   // ---- soft particles ----
   const MAX = 620, F = 12, D = new Float32Array(MAX * F), V = new Float32Array(MAX * 3), A = new Float32Array(MAX * 6); let cap = 420, head = 0, alive = 0;   // D: xyz size | tile rot alpha ground | dir xyz stretch ; A: age life size0 size1 alpha gravity
@@ -39,7 +39,7 @@ ${LIGHT}
 void main(){m=aM;float g=uNow-aM.z;m.z=(g<0.||aM.z>1e8)?0.:smoothstep(40.,22.,g);f=applyFog(vec3(1.),position).x-applyFog(vec3(0.),position).x;gl_Position=m.z<=0.?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(position,1.);}`, fragmentShader: `varying vec4 m;varying float f;uniform sampler2D uNz;void main(){float e=smoothstep(0.,.16,m.x)*smoothstep(1.,.84,m.x),n=texture2D(uNz,vec2(m.x*.5,m.w*.35)).g,t=.75+.25*sin(m.x*37.);float a=m.y*m.z*e*smoothstep(.12,.6,n+m.y*.4)*t*f;gl_FragColor=vec4(vec3(.004)*a,a);}` }));
   const skid = new THREE.Mesh(mg, mm); skid.frustumCulled = false; skid.matrixAutoUpdate = false; skid.renderOrder = 905; skid.name = 'skid'; skid.visible = false; R.scene.add(skid); let mh = 0, mUsed = false;
   // ---- per car state ----
-  const st = Array.from({ length: NC }, () => ({ x: 0, y: 0, z: 0, on: false, ds: 0, sm: 0, side: 0, land: -1, pd: 0, w: Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, on: false, l: 0 })) })), pop = Array.from({ length: 5 }, () => glows.add(null, 0, -999, 0, 0, 0, 0, 1)); let lastT = -1e9, step = 1.25, smoke = 1; const a = {};
+  const st = Array.from({ length: NC }, () => ({ x: 0, y: 0, z: 0, on: false, ds: 0, sm: 0, side: 0, land: -1, pd: 0, w: Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, on: false, l: 0 })) })); let lastT = -1e9, step = 1.25, smoke = 1; const a = {};
   function car(c, m, f, dt, wet0, own) {
     const v = c.speed, mv = Math.hypot(c.x - m.x, c.z - m.z), fx = v > .5 ? c.vx / v : 0, fz = v > .5 ? c.vz / v : 0; T.at(clamp(c.s, 0, T.LEN - 2), a); const wet = wet0 * surfWet(c.s), steel = a.kind === T.K.DECK || a.kind === T.K.RAILPLATE, cam = f.cam, far = Math.hypot(c.x - cam.x, c.z - cam.z), ok = m.on && mv < 12 && far < 260;
     const W = c.wheels, lx = a.lx, lz = a.lz;
@@ -65,7 +65,7 @@ void main(){m=aM;float g=uNow-aM.z;m.z=(g<0.||aM.z>1e8)?0.:smoothstep(40.,22.,g)
     reset() { clear(); ma.array.fill(1e9); ma.clearUpdateRanges(); ma.needsUpdate = true; mh = 0; mUsed = false; skid.visible = false; lastT = -1e9; },
     update(f) {
       const dt = Math.min(.05, Math.abs(f.dt || 0)), fwd = f.t > lastT && f.t - lastT < .5, wet = U.uWet.value, n = Math.min(NC, f.cars.length); lastT = f.t; if (mp.updateRanges.length > 160) { mp.clearUpdateRanges(); ma.clearUpdateRanges(); }
-      for (let i = 0; i < n; i++) { const c = f.cars[i], m = st[i]; if (fwd && dt > 0) car(c, m, f, dt, wet, i ? .62 / (1 + .22 * (n - 1)) : 1); else { m.ds = 0; for (const w of m.w) w.on = false; if (c.landT > f.t) m.land = -1; } m.x = c.x; m.y = c.y; m.z = c.z; m.on = true; if (i < 5) { const p = c.pop || 0; if (p > .01) { const h = c.h, y = c.y + .32; glows.set(pop[i], c.x - Math.sin(h) * 2.45, y, c.z - Math.cos(h) * 2.45, 5 * p, 2.0 * p, .5 * p, .55 + .3 * p); } else glows.set(pop[i], 0, -999, 0, 0, 0, 0, 1); } }
+      for (let i = 0; i < n; i++) { const c = f.cars[i], m = st[i]; if (fwd && dt > 0) car(c, m, f, dt, wet, i ? .62 / (1 + .22 * (n - 1)) : 1); else { m.ds = 0; for (const w of m.w) w.on = false; if (c.landT > f.t) m.land = -1; } m.x = c.x; m.y = c.y; m.z = c.z; m.on = true; }
       // integrate soft particles
       alive = 0; const O = sb.array, drag = Math.exp(-2.1 * dt); for (let i = 0; i < cap; i++) { const a = i * 6; if (A[a + 1] <= 0) continue; const t = A[a] += dt; if (t >= A[a + 1]) { A[a + 1] = 0; continue; } const o = i * F, v = i * 3, u = t / A[a + 1]; V[v] *= drag; V[v + 2] *= drag; V[v + 1] = V[v + 1] * drag - A[a + 5] * dt; D[o] += V[v] * dt; D[o + 1] = Math.max(D[o + 7] + .04, D[o + 1] + V[v + 1] * dt); D[o + 2] += V[v + 2] * dt; D[o + 3] = A[a + 2] + (A[a + 3] - A[a + 2]) * Math.sqrt(u); D[o + 6] = A[a + 4] * Math.min(1, u * 9) * (1 - u) * (1 - .4 * u); const k = alive++ * F; for (let j = 0; j < F; j++) O[k + j] = D[o + j]; }
       sg.instanceCount = alive; soft.visible = alive > 0; if (alive) { sb.clearUpdateRanges(); sb.addUpdateRange(0, alive * F); sb.needsUpdate = true; }

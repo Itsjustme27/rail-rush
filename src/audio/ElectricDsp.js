@@ -1,5 +1,5 @@
 // Electric drive: every motor is a unit with its own small speed offset (different reduction ratios beat against each other), magnetic orders, inverter switching, reduction gears, cooling.
-// Outputs: 0 motors, 1 (no exhaust), 2 cooling air and pumps, 3 inverter, 4 gears and contactors. load < 0 = recuperation.
+// Outputs: 0 motors, 1 (no exhaust), 2 cooling air and pumps, 3 inverter, 4 gears and contactors, 5 (no backfire). load < 0 = recuperation.
 export function electricDSP(K, parts, P, C, sr, seed) {
   const X = P.motor, r = new K.Rng(seed * 57 + 5), tr = parts.transmission(K, P, sr, seed + 3), res = [new K.Bank(X.res, sr), new K.Bank(X.res, sr)], air = new K.Biquad('bp', X.airF, 0, .6, sr), duct = new K.Biquad('bp', 420, 0, .8, sr); let pu = 0, pi = 0, pj = 0, rpm = 0, load = 0, on = 0, w0 = 0, w1 = 0, swell = 0, was = 0, sw = 0; const o = { core: 0, rel: 0 }, zero = new Float32Array(128);
   const T = []; for (const u of X.units) for (const h of X.orders) T.push({ u: u[0], k: h[0], p: r.next(), pan: K.clamp(.5 + u[1] * (h[0] < 3 ? .2 : .5), 0, 1), on: h[1], off: h[2], re: h[3], fm: r.next(), g: 0, d: 0, L: 0, R: 0 });
@@ -15,7 +15,7 @@ export function electricDSP(K, parts, P, C, sr, seed) {
       if (X.drive) { l = Math.tanh(l * X.drive * (.4 + .6 * up)) * 1.5; k = Math.tanh(k * X.drive * (.4 + .6 * up)) * 1.5; } l += L; k += R; l = res[0].run(l) + .22 * l; k = res[1].run(k) + .22 * k; o.core += l * l + k * k;
       out[0][0][i] = l * gc; out[0][1][i] = k * gc; pi += sw / sr; pj += el / sr; pu += 46 / sr; if (pi > 1e6) pi -= 1e6; if (pj > 1e6) pj -= 1e6; if (pu > 1e6) pu -= 1e6;
       const c = K.sin(pi), s2 = 2 * K.sin(pj); out[3][0][i] = (c * (.35 + .65 * s2 * .5) + .35 * K.sin(pi * 2) * s2 * .5) * gi + (K.sin(pi * .0625 * (1 - .5 * gs)) * .5 + K.sin(pi * .09375) * .3) * gs * X.chime;
-      out[2][0][i] = air.run(n) * ga * 3 + duct.run(n) * ga + (K.sin(pu) + .4 * K.sin(pu * 2)) * .02 * on; out[1][0][i] = out[1][1][i] = 0;
+      out[2][0][i] = air.run(n) * ga * 3 + duct.run(n) * ga + (K.sin(pu) + .4 * K.sin(pu * 2)) * .02 * on; out[1][0][i] = out[1][1][i] = out[5][0][i] = 0;
     }
     tr.block(zero, zero, out[4][0], len); rpm = target;
   };

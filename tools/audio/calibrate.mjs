@@ -1,7 +1,7 @@
 // Measures the raw level of every engine layer over revs and load and writes src/audio/EngineCalibration.js, so that the model can hold an even level everywhere.
 // Run after every change of an engine, motor, exhaust or intake section in VehicleAudioProfiles.js:  node tools/audio/calibrate.mjs
 import { writeFileSync } from 'node:fs'; import { PROFILES } from '../../src/audio/VehicleAudioProfiles.js'; import { dspKit } from '../../src/audio/DspKit.js'; import { createModel } from '../../src/audio/EngineSynth.js';
-const K = dspKit(), RATE = 48000, LEVEL = .13, out = {}, buf = () => [0, 1, 2, 3, 4].map(() => [new Float32Array(128), new Float32Array(128)]), round = a => a.map(v => +Math.max(1e-5, v).toPrecision(4));
+const K = dspKit(), RATE = 48000, LEVEL = .13, out = {}, buf = () => [0, 1, 2, 3, 4, 5].map(() => [new Float32Array(128), new Float32Array(128)]), round = a => a.map(v => +Math.max(1e-5, v).toPrecision(4));
 for (const [id, P] of Object.entries(PROFILES)) {
   const ev = P.kind === 'electric', rel = ev ? [.02, .05, .1, .18, .3, .45, .62, .8, 1] : [P.idleRel * .8, P.idleRel, .18, .27, .38, .5, .62, .75, .88, 1.0].map(v => +v.toFixed(4)), one = rel.map(() => 1), C = { rel, ex: [one, one], post: [one, one], it: [one, one], co: [one, one] };
   const run = (r, load, C2) => {      // loudness (K-weighted RMS) of the layers
