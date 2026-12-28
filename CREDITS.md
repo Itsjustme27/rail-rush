@@ -12,7 +12,7 @@ By [vinish.dev](https://vinish.dev/free-3d-models/), licensed under [Creative Co
 | "Electric Hypercar" by vinish.dev | ARKTIS E1 |
 | "Wedge Supercar" by vinish.dev | AUREL V12 |
 
-**Changes made:** materials merged, detail levels simplified, ambient shading baked in, optional repainting.
+**Changes made:** materials merged, detail levels simplified, ambient shading baked in, optional repainting, new open tailpipe ends.
 
 If you share or reuse the models, keep this credit.
 
