@@ -23,7 +23,7 @@ If you share or reuse the models, keep this credit.
 
 ## Made for RAIL RUSH
 
-The route, trains, scenery, effects, music, sounds, display font, icons and illustrations were created for this game with [Claude Code](https://claude.com/claude-code).
+The route, trains, scenery, effects, music, sounds, display font, icons and illustrations were created for this game with [Claude Code](https://claude.com/claude-code). All engine sounds are synthesised; none are recordings of real cars.
 
 RAIL RUSH is an independent game. The car names in it are fictional.
 

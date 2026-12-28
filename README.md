@@ -9,6 +9,7 @@ An arcade driving game in the Alps: race through a tunnel, across the decks of f
 ## Features
 
 - Five supercars, each with its own handling, sound and paint colours
+- Engine sound calculated live, cylinder by cylinder, with a sound lab (F8) to hear every layer
 - Race against four rivals at four difficulty levels, or time attack against your own ghost
 - Golden hour, storm and night
 - Rewind, drift and stunt scoring, records and experience levels
@@ -67,6 +68,7 @@ This writes `dist/Rail-Rush.html`. To update the published game, run `npm run pu
 | --- | --- |
 | `src/` | Game code |
 | `assets/` | Converted cars, music and sounds |
+| `tools/audio/README.md` | How the vehicle audio works |
 | `tools/` | Tests, car conversion and sound generation |
 | `docs/DESIGN.md` | How the parts fit together |
 
