@@ -30,7 +30,7 @@ export function createUI(root, api) {
   }
   // ---------------------------------------------------------------- focus
   let modal = null; const scope = () => modal || cur?.node, vis = e => e.dataset.off === undefined && e.offsetWidth > 0, list = () => scope() ? [...scope().querySelectorAll('[data-a]')].filter(vis) : [];
-  function setF(e, quiet) { if (!cur || e === cur.f) return; cur.f?.classList.remove('f'); cur.f = e; e.classList.add('f'); if (!quiet) sfx('move'); if (e.closest('.scroll')) e.scrollIntoView({ block: 'nearest' }); if (!modal) cur.def.onFocus?.(e, ...e.dataset.a.split(':'), quiet); }
+  function setF(e, quiet) { if (!cur || e === cur.f) return; cur.f?.classList.remove('f'); cur.f = e; e.classList.add('f'); if (!quiet) sfx('move'); if (e.closest('.scroll')) e.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); if (!modal) cur.def.onFocus?.(e, ...e.dataset.a.split(':'), quiet); }
   function move(dir) {
     const f = cur.f?.isConnected ? cur.f : null, L = list(); if (!L.length) return false; if (!f || !scope().contains(f)) { setF(L[0]); return true; }
     const R = f.getBoundingClientRect(), H = dir === 'left' || dir === 'right', s = dir === 'left' || dir === 'up' ? -1 : 1, cx = (R.left + R.right) / 2, cy = (R.top + R.bottom) / 2; let best = null, m = 1e9;

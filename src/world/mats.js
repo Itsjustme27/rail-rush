@@ -1,8 +1,8 @@
 // Materials of the built world. Common vertex format of the mesh builder (geo.js): color = rgb albedo + a emission,  aux = (horizon, ao, lamp light, surface code)
 import * as THREE from 'three';
-const AUX = { decl: 'varying vec4 vAux;', vdecl: 'attribute vec4 aux;', vert: 'vAux=aux;' };
+export const AUX = { decl: 'varying vec4 vAux;', vdecl: 'attribute vec4 aux;', vert: 'vAux=aux;' };
 export const BAKED = 's.sun=smoothstep(-.035,.035,uSunDir.y-vAux.x*.85);s.ao=vAux.y;s.sky=.35+.65*vAux.y;';
-const BUMP = 'vec3 bumpUV(vec3 n,vec2 uv,vec2 t){vec3 a=dFdx(vW),b=dFdy(vW);vec2 c=dFdx(uv),d=dFdy(uv);vec3 p=cross(b,n),q=cross(n,a);vec3 T=p*c.x+q*d.x,B=p*c.y+q*d.y;float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));return normalize(n+(T*t.x+B*t.y)*k);}';
+export const BUMP = 'vec3 bumpUV(vec3 n,vec2 uv,vec2 t){vec3 a=dFdx(vW),b=dFdy(vW);vec2 c=dFdx(uv),d=dFdy(uv);vec3 p=cross(b,n),q=cross(n,a);vec3 T=p*c.x+q*d.x,B=p*c.y+q*d.y;float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));return normalize(n+(T*t.x+B*t.y)*k);}';
 export function makeMats(lit0, tex, uni) {
   const lit = o => lit0({ ...o, surf: `{${o.surf}}` });
   const V = v => ({ value: v }), M = {}, no = { tNo: V(tex.noise) }, L = { uLampC: uni.uLampC, uTunC: uni.uTunC, uWinC: uni.uWinC };
@@ -23,13 +23,14 @@ export function makeMats(lit0, tex, uni) {
     float g=mix(.10,.42,smoothstep(.35,.75,c.r))*mix(1.,.25,smoothstep(150.,900.,d))+fo*.9;vec2 n=(a.rg+b.rg-1.)*g;s.n=normalize(vec3(n.x,1.,n.y));s.rough=mix(.07,.22,smoothstep(60.,900.,d));s.albedo=mix(vec3(.010,.030,.034),vec3(.016,.045,.046),c.g);
     float f=fo*smoothstep(.62,.95,a.b*.7+b.b*.5+fo*.35)+smoothstep(.75,1.3,a.b+b.b)*fo*.6;s.albedo=mix(s.albedo,vec3(.62,.66,.68),clamp(f,0.,1.));s.rough=mix(s.rough,.7,clamp(f,0.,1.));s.refl=.75*(1.-clamp(f*2.,0.,1.));s.sun=smoothstep(-.035,.035,uSunDir.y-vCol.r*.85);` });
   // ---- road surfaces. uv = (d, s), aR = (half width, tunnel 0..1, tangent.xz), color = (ao, lamp, horizon, marking flag)
-  const road = (name, t, body) => lit({ name, spec: true, vdecl: 'attribute vec4 aR;', decl: 'varying vec4 vR;', vert: 'vR=aR;', fdecl: 'uniform sampler2D tNo,tSu;uniform vec3 uLampC,uTunC;', uniforms: { ...no, ...L, tSu: V(t) }, surf: `
+  const TUNL = `if(tun>.02){vec3 v=normalize(vW-uCam),r=reflect(v,s.n);float k=6.35/max(r.y,.03);vec2 h=vec2(D+dot(r.xz,vec2(vR.w,-vR.z))*k,S+dot(r.xz,vR.zw)*k);float x=(fract((h.y-236.)/16.)-.5)*16.,wd=.35+s.rough*k*.55;float g=exp(-x*x/(1.+wd*wd))/(1.+wd*.45)*(exp(-pow((h.x-2.9)/(.4+wd),2.))+exp(-pow((h.x+2.9)/(.4+wd),2.)));float f=.04+.96*pow(1.-max(dot(-v,s.n),0.),5.);s.emit+=uTunC*g*f*tun*5.*(1.-.5*s.rough);}`;
+  const road = M.road = (name, t, body, o = {}) => lit({ name, spec: true, vdecl: 'attribute vec4 aR;', decl: 'varying vec4 vR;', vert: 'vR=aR;', fdecl: 'uniform sampler2D tNo,tSu;uniform vec3 uLampC,uTunC;' + (o.decl || ''), uniforms: { ...no, ...L, tSu: V(t), ...(o.uniforms || {}) }, surf: `
     float hw=vR.x,D=vUv.x,S=vUv.y,aD=abs(D),tun=vR.y;vec2 w=vW.xz;float ds=length(uCam-vW),far=smoothstep(5.,38.,ds);vec4 n0=texture2D(tNo,w/8.7),n1=texture2D(tNo,vec2(D/19.+.2,S/83.)),n2=texture2D(tNo,w/2.9+.4);vec3 N=s.n,c;float rough,pud=0.,film=.5,bumpK=1.,paint=0.;vec4 t=vec4(.5);
     ${body}
     vec2 b=(t.rg-.5)*bumpK*.72*(1.-.85*far)*(1.-.94*pud);s.n=normalize(N+vec3(b.x,0.,b.y)+vec3(n2.r-.5,0.,n2.g-.5)*.05*(1.-pud));
     film*=uWet;pud*=uWet;c*=mix(1.,.56,max(film,pud));s.albedo=c;s.rough=mix(mix(rough,.33,film*.85),.045,pud);s.refl=clamp(pud*.8+film*.14,0.,.85)*(1.-.6*tun);s.ao=vCol.r;s.sky=mix(vCol.r,0.,tun);s.sun=smoothstep(-.035,.035,uSunDir.y-vCol.b*.85)*(1.-tun);
     s.emit=c*(uLampC*vCol.g*3.*(1.-tun)+uTunC*vCol.g*vCol.g*7.*tun);
-    if(tun>.02){vec3 v=normalize(vW-uCam),r=reflect(v,s.n);float k=6.35/max(r.y,.03);vec2 h=vec2(D+dot(r.xz,vec2(vR.w,-vR.z))*k,S+dot(r.xz,vR.zw)*k);float x=(fract((h.y-236.)/16.)-.5)*16.,wd=.35+s.rough*k*.55;float g=exp(-x*x/(1.+wd*wd))/(1.+wd*.45)*(exp(-pow((h.x-2.9)/(.4+wd),2.))+exp(-pow((h.x+2.9)/(.4+wd),2.)));float f=.04+.96*pow(1.-max(dot(-v,s.n),0.),5.);s.emit+=uTunC*g*f*tun*5.*(1.-.5*s.rough);}` });
+    ${o.mirror ?? TUNL}` });
   M.road0 = road('asphalt', tex.asph, `t=texture2D(tSu,w/2.4);float tr=exp(-pow((abs(aD-hw*.5)-.82)/.36,2.));
     c=mix(vec3(.026,.027,.029),vec3(.088,.086,.082),t.b*.75+.18*n0.b);c*=.80+.42*n1.r;c*=1.-.20*tr;rough=.62-.10*tr;
     vec2 cl=vec2(floor(S/19.),step(0.,D));float h1=hash21(cl+3.),h2=hash21(cl+17.);vec2 q=vec2(aD-hw*mix(.25,.7,h2),fract(S/19.)*19.-9.5);vec2 hs=vec2(.9+1.1*h1,1.6+5.*h2);vec2 e=hs-abs(q);float pe=min(e.x,e.y);float pt=step(.70,h1)*smoothstep(0.,.03,pe);c=mix(c,vec3(.024,.024,.025)*(.7+.5*t.b),pt*.72);c*=1.-.6*step(.70,h1)*smoothstep(.05,.015,abs(pe));bumpK=mix(1.,.6,pt);

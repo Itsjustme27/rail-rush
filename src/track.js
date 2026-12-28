@@ -1,8 +1,11 @@
-// The route. Pure data + queries, no three.js, runs in node. Metres. Y up. s = distance along the centre line, d = lateral offset (+ = LEFT of travel).
+// The routes. Everything exported here belongs to the route in use (live bindings: always read it as T.NAME); use(route) swaps it. The first map is described in this file, the others in src/maps/*.route.js.
+// Pure data + queries, no three.js, runs in node. Metres. Y up. s = distance along the centre line, d = lateral offset (+ = LEFT of travel).
 // heading h: direction = (sin h, 0, cos h), left = (cos h, 0, -sin h). s=0 is at the origin heading +Z.
 export const DS = 1;                                   // sample spacing
 // surface kinds
-export const K = { ASPHALT: 0, CONCRETE: 1, DECK: 2, RAILPLATE: 3, STONE: 4 };
+export const K = { ASPHALT: 0, CONCRETE: 1, DECK: 2, RAILPLATE: 3, STONE: 4, WOOD: 5, SNOW: 6, SAND: 7 };
+/** grip of a surface, 1 = dry asphalt */
+export const GRIP = [1, 1, .955, .965, .96, .94, .80, .82];
 //        len   1/R (left +)  grade  halfwidth kind   (transitions between rows are smoothed automatically)
 const ROWS = [
   [220, 0, 0, 8.0, 1],              // 0    freight yard, start grid
@@ -38,44 +41,55 @@ const ROWS = [
   [140, 1 / 300, .006, 6.6, 0],     // 4130 lakeside
   [330, 0, .002, 7.2, 1],           // 4270 finish straight
 ];
-export const TUNNEL = { a: 236, b: 640 };
-export const VIADUCT1 = { a: 1470, b: 1990 }, GAP = { a: 1990, b: 2045 }, VIADUCT2 = { a: 2045, b: 2560 };
-export const RAMP1 = { a: 1962, b: 1990, h: 1.95 };     // y += h*((s-a)/(b-a))^2, lip slope .139
-export const RAMP2 = { a: 2682, b: 2700, h: .95 };      // lip slope .106
+const TUN = { a: 236, b: 640 };
+export const VIADUCT1 = { a: 1470, b: 1990 }, VIADUCT2 = { a: 2045, b: 2560 };
+const GAP0 = { a: 1990, b: 2045 }, R1 = { a: 1962, b: 1990, h: 1.95 };     // y += h*((s-a)/(b-a))^2, lip slope .139
+const R2 = { a: 2682, b: 2700, h: .95 };      // lip slope .106
 export const DROP2 = 3.4;                               // the road lies this far below the platform after RAMP2
 export const LAND1 = -1.1;                              // receiving deck is this much lower than the first
 export const BRIDGE = { a: 3900, b: 4130 };
-export const START = 60, FINISH = 4430;
 export const RAIL_D = 9.2;                              // centre line of the express track, left of the route, s 1400..2760 (clearance .98 m to the wall)
-export const EXPRESS = { trig: 2050, s0: 2720, v: 46, len: 190 };   // when the player passes `trig` the nose is at s0 and runs towards smaller s
+const EXPR = { trig: 2050, s0: 2720, v: 46, len: 190 };   // when the player passes `trig` the nose is at s0 and runs towards smaller s
 export const TANKER = { s: 1978, d: -8.6 };             // tank wagon beside the ramp on the neighbouring track; blows when the player passes BOOM_S
-export const BOOM_S = 1868;
-export const SECTIONS = [                               // names for UI, split times and music
+const SEC = [                               // names for UI, split times and music
   { s: 0, id: 'yard', uk: 'Вантажний двір', en: 'Freight Yard' }, { s: 236, id: 'tunnel', uk: 'Тунель', en: 'Tunnel' },
   { s: 640, id: 'cliff', uk: 'Скельна дорога', en: 'Cliff Road' }, { s: 1470, id: 'decks', uk: 'Вантажний потяг', en: 'Freight Decks' },
   { s: 2045, id: 'express', uk: 'Зустрічний експрес', en: 'Oncoming Express' }, { s: 2700, id: 'pass', uk: 'Мокрий серпантин', en: 'Wet Serpentine' },
   { s: 3900, id: 'lake', uk: 'Озеро', en: 'Lakeside' }];
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, sst = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
-export const LEN = ROWS.reduce((a, r) => a + r[0], 0), N = Math.round(LEN / DS) + 1;
-const F = () => new Float64Array(N);
-export const X = F(), Y = F(), Z = F(), H = F(), C = F(), HW = F(), BANK = F(), KIND = new Uint8Array(N);
-{
-  const c = F(), g = F(), w = F(); let i0 = 0, acc = 0;
+const DEAD = { a: -9, b: -9, h: 0 };
+/** def: rows, y0, start, finish, sections, tunnels [{a, b}], bank (limit), flat(s) 0..1 factor of the bank, after(route) to change heights, solids, props, patches [[s0, s1, d0, d1, kind]], traffic, grip {preset: 0..1}, ... */
+export function makeRoute(def) {
+  const R = { gap: DEAD, ramp1: DEAD, ramp2: DEAD, tunnels: [], boom: Infinity, express: { trig: Infinity, s0: 0, v: 0, len: 0 }, solids: [], props: [], patches: [], traffic: [], grip: {}, start: 60, bank: .085, ...def }, ROWS = R.rows, LEN = R.LEN = ROWS.reduce((a, r) => a + r[0], 0), N = R.N = Math.round(LEN / DS) + 1, F = () => new Float64Array(N), X = R.X = F(), Y = R.Y = F(), Z = R.Z = F(), H = R.H = F(), C = R.C = F(), HW = R.HW = F(), BANK = R.BANK = F(), KIND = R.KIND = new Uint8Array(N);
+  const c = F(), g = F(), w = F(); let i0 = 0, acc = 0; Y[0] = R.y0 || 0; H[0] = R.h0 || 0;
   for (const r of ROWS) { acc += r[0]; const i1 = Math.min(N, Math.round(acc / DS) + 1); for (let i = i0; i < i1; i++) { c[i] = r[1]; g[i] = r[2]; w[i] = r[3]; KIND[i] = r[4]; } i0 = i1; }
   const blur = (a, R) => { const o = F(); for (let i = 0; i < N; i++) { let s = 0, q = 0; for (let k = -R; k <= R; k++) { const v = 1 + Math.cos(Math.PI * k / (R + 1)), j = clamp(i + k, 0, N - 1); s += a[j] * v; q += v; } o[i] = s / q; } return o; };
   const c2 = blur(c, 26), g2 = blur(g, 30), w2 = blur(w, 12), b2 = blur(c2, 14);
   for (let i = 0; i < N; i++) {
-    C[i] = c2[i]; HW[i] = w2[i]; const s = i * DS, flat = 1 - sst(1430, 1480, s) * (1 - sst(2700, 2760, s)), br = 1 - sst(3870, 3900, s) * (1 - sst(4130, 4170, s));
-    BANK[i] = clamp(b2[i] * 5.2, -.085, .085) * flat * br;                      // superelevation, surface slope towards the inside of the bend
+    C[i] = c2[i]; HW[i] = w2[i]; const s = i * DS;
+    BANK[i] = clamp(b2[i] * 5.2, -R.bank, R.bank) * (R.flat ? R.flat(s) : 1);                      // superelevation, surface slope towards the inside of the bend
     if (i) { const m = (C[i] + C[i - 1]) / 2 * DS; H[i] = H[i - 1] + m; const h = (H[i] + H[i - 1]) / 2; X[i] = X[i - 1] + Math.sin(h) * DS; Z[i] = Z[i - 1] + Math.cos(h) * DS; Y[i] = Y[i - 1] + (g2[i] + g2[i - 1]) / 2 * DS; }
   }
-  // exact flats and steps around the rail section
-  const y0 = Y[1480], ex = Y[2700];
-  for (let i = 1440; i < N; i++) { const s = i * DS; if (s <= 1480) Y[i] = Y[i] + (y0 - Y[i]) * sst(1440, 1480, s); else if (s < 2700) Y[i] = y0 + (s >= GAP.a + 20 ? LAND1 : 0); else Y[i] = y0 + LAND1 - DROP2 + (Y[i] - ex); }
+  R.after?.(R); R.finish ??= LEN - 170; R.solids.forEach((b, i) => { b.id = i; }); R.props.forEach((b, i) => { b.id = i; }); return R;
 }
+export const RAIL = makeRoute({ id: 'rail', rows: ROWS, start: 60, finish: 4430, sections: SEC, tunnels: [TUN], gap: GAP0, ramp1: R1, ramp2: R2, boom: 1868, express: EXPR,
+  flat: s => (1 - sst(1430, 1480, s) * (1 - sst(2700, 2760, s))) * (1 - sst(3870, 3900, s) * (1 - sst(4130, 4170, s))),
+  after({ Y, N }) {      // exact flats and steps around the rail section
+    const y0 = Y[1480], ex = Y[2700];
+    for (let i = 1440; i < N; i++) { const s = i * DS; if (s <= 1480) Y[i] = Y[i] + (y0 - Y[i]) * sst(1440, 1480, s); else if (s < 2700) Y[i] = y0 + (s >= GAP0.a + 20 ? LAND1 : 0); else Y[i] = y0 + LAND1 - DROP2 + (Y[i] - ex); }
+  } });
 export const railD = s => RAIL_D + 4 * sst(2600, 2715, s);     // the express track swings away from the road before its tunnel
-export const DECK_Y = Y[1700], PLATE_Y = Y[2200];
+export const DECK_Y = RAIL.Y[1700], PLATE_Y = RAIL.Y[2200];
 export const Y_RAIL = DECK_Y - 1.25;                    // rail head level on both viaducts, constant s 1400..2760; ballast top about Y_RAIL-.20. Wagon tracks at d=+-3.05, tanker at TANKER.d, express at RAIL_D
+// ---------------------------------------------------------------- the route in use
+export let ROUTE, LEN, N, X, Y, Z, H, C, HW, BANK, KIND, SECTIONS, SOLIDS, PROPS, PATCHES, TRAFFIC, TUNNELS, TUNNEL, GAP, RAMP1, RAMP2, START, FINISH, EXPRESS, BOOM_S;
+export function use(r) { ROUTE = r; ({ LEN, N, X, Y, Z, H, C, HW, BANK, KIND, sections: SECTIONS, solids: SOLIDS, props: PROPS, patches: PATCHES, traffic: TRAFFIC, tunnels: TUNNELS, gap: GAP, ramp1: RAMP1, ramp2: RAMP2, start: START, finish: FINISH, express: EXPRESS, boom: BOOM_S } = r); TUNNEL = TUNNELS[0] || DEAD; return r; }
+/** inside a tunnel 0..1, soft over k metres at both mouths */
+export function tunnelAt(s, k = 12, out = 2) { let t = 0; for (const q of TUNNELS) if (s > q.a - out && s < q.b + out) t = Math.max(t, (q.k || 1) * sst(q.a - out, q.a + k, s) * (1 - sst(q.b - k, q.b + out, s))); return t; }
+/** surface kind under a wheel: patches of snow or sand lie on top of the road */
+export function kindAt(s, d) { for (const p of PATCHES) if (s > p[0] && s < p[1] && d > p[2] && d < p[3]) return p[4]; return KIND[clamp(s / DS, 0, N - 1) | 0]; }
+/** place of a vehicle of the ordinary traffic at time t */
+export const trafficS = (q, t) => q.s + q.v * t;
 /** interpolated centre line; o: {x,y,z, h, tx,tz, lx,lz, grade, curv, hw, bank, kind} */
 export function at(s, o = {}) {
   const u = clamp(s / DS, 0, N - 1.001), i = u | 0, f = u - i, j = i + 1, L = (A) => A[i] + (A[j] - A[i]) * f;
@@ -99,8 +113,7 @@ export function project(x, z, hint, o = {}) {
 }
 // ---------------------------------------------------------------- things standing on the route (all queried by physics, drawn by world/fx)
 // type: board (barrier plank panel), cone, crate, barrel: breakable. container: solid box. half sizes hx (across) hy hz (along).
-export const SOLIDS = [], PROPS = [];
-const box = (s, d, hx, hz, hy, skin) => SOLIDS.push({ id: SOLIDS.length, s, d, hx, hz, hy, skin });
+use(RAIL); const box = (s, d, hx, hz, hy, skin) => SOLIDS.push({ id: SOLIDS.length, s, d, hx, hz, hy, skin });
 // 20/40 ft containers on the freight decks make a fast slalom (about 110 m apart: a lane change at 220 km/h)
 box(1592, 3.2, 1.25, 6.1, 1.3, 0); box(1700, -3.2, 1.25, 6.1, 1.3, 1); box(1715, -3.2, 1.25, 3.05, 1.3, 2); box(1816, 3.3, 1.25, 6.1, 1.3, 3);
 export const BARRIER_S = 1902;

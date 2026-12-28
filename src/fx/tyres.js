@@ -7,7 +7,7 @@ let seed = 1; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; re
 const NC = 8;
 /** standing water across the lane: a deterministic pattern along the route, 0..1 */
 export const puddleAt = (s, d) => { const k = Math.floor(s / 17), h = Math.abs(Math.sin(k * 127.1 + 3.7) * 43758.5453) % 1, h2 = Math.abs(Math.sin(k * 311.7 + 1.3) * 24634.6345) % 1; if (h < .62) return 0; const c = (h2 - .5) * 7, u = (s / 17 - k - .5) * 2.6, v = (d - c) / 1.9; return clamp(1.4 - (u * u + v * v)); };
-const surfWet = s => s > T.TUNNEL.a + 22 && s < T.TUNNEL.b - 14 ? .12 : 1;
+const surfWet = s => 1 - .88 * T.tunnelAt(s, 26);
 export function createTyres(ctx, tex) {
   const { R } = ctx, quad = new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3), qi = [0, 1, 2, 0, 2, 3];
   // ---- soft particles ----

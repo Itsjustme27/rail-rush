@@ -25,6 +25,8 @@ export function createRenderer(canvas) {
   R.addCaster = (mesh, { plain = false, dynamic = false, geometry } = {}) => { const g = geometry || mesh.geometry, m = plain ? plainDepth : mesh.material.userData.shadow ? mesh.material.userData.shadow() : plainDepth;
     const t = mesh.isInstancedMesh ? new THREE.InstancedMesh(g, m, mesh.instanceMatrix.count) : new THREE.Mesh(g, m); if (mesh.isInstancedMesh) { t.instanceMatrix = mesh.instanceMatrix; Object.defineProperty(t, 'count', { get: () => mesh.count, set() { } }); }
     t.matrixAutoUpdate = false; t.matrixWorldAutoUpdate = false; t.matrixWorld = mesh.matrixWorld; t.frustumCulled = mesh.frustumCulled; if (mesh.isInstancedMesh) t.boundingSphere = mesh.boundingSphere; if (dynamic) t.layers.set(1); t.onBeforeShadow = null; t.userData.src = mesh; casters.add(t); return t; };
+  /** forget the shadows of everything under `root` (a map that is thrown away) */
+  R.dropCasters = root => { for (const t of [...casters.children]) { let p = t.userData.src; while (p && p !== root) p = p.parent; if (p) { casters.remove(t); if (t.isInstancedMesh) t.dispose(); } } };
   const sv = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
   function shadows() {
     if (!sh || sh.width !== R.q.shadow * 2) { sh?.dispose(); sh = new THREE.WebGLRenderTarget(R.q.shadow * 2, R.q.shadow, { depthBuffer: true, format: THREE.RedFormat, type: THREE.UnsignedByteType }); const d = sh.depthTexture = new THREE.DepthTexture(R.q.shadow * 2, R.q.shadow, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; U.uShadow.value = d; U.uShI.value.x = 1 / R.q.shadow; frame = 0; }
@@ -70,12 +72,14 @@ float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))));float st=.10
 for(int i=0;i<18;i++){q+=r*st;st*=1.22;if(q.z>-.1)break;vec4 h=P*vec4(q,1.);vec2 uv=h.xy/h.w*.5+.5;if(uv.x<0.||uv.x>1.||uv.y>1.||uv.y<0.)break;float dz=vp(uv,texture2D(d,uv).r).z;float th=q.z-dz;
  if(th<0.&&th>-st*1.6-.25){for(int k=0;k<3;k++){st*=.5;q+=r*(q.z<vp(uv,texture2D(d,uv).r).z?-st:st);h=P*vec4(q,1.);uv=h.xy/h.w*.5+.5;}vec4 s=texture2D(t,uv);if(s.a<=1.&&s.a<.97)break;vec2 e=smoothstep(vec2(0.),vec2(.08),uv)*smoothstep(vec2(0.),vec2(.08),1.-uv);c=vec4(min(s.rgb,vec3(30.)),e.x*e.y);break;}}
 gl_FragColor=c;}`, { t: T0, d: D0, P: u(null), Pi: u(null), V: u(null), uTime: U.uTime });
-  const comp = FS(`uniform sampler2D t,b,d,r;uniform vec4 G,F,uDof;uniform vec2 px;uniform float uTime,uSSR,uBloom,uLook;uniform mat4 Pi,RP,Pj;
+  const comp = FS(`uniform sampler2D t,b,d,r;uniform vec4 G,F,uDof;uniform vec2 px;uniform float uTime,uSSR,uBloom,uLook;uniform vec3 uHaze;uniform mat4 Pi,RP,Pj;
 float dist(vec2 u){vec4 q=Pi*vec4(vec3(u,texture2D(d,u).r)*2.-1.,1.);return -q.z/q.w;}
 float coc(float z){return clamp(abs(1.-uDof.y/z)-uDof.z,0.,1.)*uDof.x;}
 #define N_ ${'BLUR'}
 vec3 aces(vec3 x){const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);x=a*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);return clamp(b*x,0.,1.);}
-void main(){vec4 s=texture2D(t,vUv);vec3 c=s.rgb;
+void main(){vec2 U=vUv;
+ if(uHaze.x>0.){float z=dist(vUv),k=smoothstep(35.,260.,z)*(1.-smoothstep(.03,.22,abs(vUv.y-uHaze.y)))*uHaze.x;if(k>.002&&texture2D(t,vUv).a<1.5){vec2 q=vec2(vUv.x*46.,vUv.y*120.-uTime*2.6);U+=vec2(sin(q.x+q.y*.7+sin(q.y*1.3+uTime)*1.7),cos(q.x*.8-q.y*1.1+uTime*1.9)*.55)*k*.0021;}}
+ vec4 s=texture2D(t,U);vec3 c=s.rgb;
 #if BLUR>0
  if(s.a<1.5&&F.x>.001){float z=texture2D(d,vUv).r;vec4 q=RP*vec4(vec3(vUv,z)*2.-1.,1.);vec2 v=(vUv-(q.xy/q.w*.5+.5))*F.x;float l=length(v/px);if(l>1.){v*=min(1.,42./l);float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))));float w=1.;for(int i=0;i<BLUR;i++){vec2 o=v*((float(i)+j)/float(BLUR)-.5);vec4 e=texture2D(t,vUv+o);float k=e.a>1.5?0.:1.;c+=min(e.rgb,vec3(40.))*k;w+=k;}c/=w;}}
 #endif
@@ -86,7 +90,7 @@ void main(){vec4 s=texture2D(t,vUv);vec3 c=s.rgb;
  float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,G.y*1.10);c=mix(c,c*c*(3.-2.*c),.22);c=mix(c,vec3(l)*vec3(.92,1.,1.12),G.z);
  if(uLook>.5){float y=dot(c,vec3(.2126,.7152,.0722));if(uLook<1.5){c=mix(vec3(.035,.05,.06),vec3(.98,.955,.90),c);c=mix(vec3(dot(c,vec3(.33))),c,.82);}else if(uLook<2.5)c=mix(c,c*vec3(1.18,.98,.74)+vec3(.05,.012,.0)*(1.-y),.85);else if(uLook<3.5)c=mix(c,mix(vec3(y),c,.7)*vec3(.88,1.02,1.16)+vec3(.0,.012,.03),.9);else if(uLook<4.5)c=vec3(smoothstep(.02,.95,y));else c=mix(c,mix(vec3(.10,.0,.30),vec3(.25,1.05,1.10),smoothstep(0.,.7,y))*.55+c*vec3(1.05,.62,1.12)*.65,.8);c=clamp(c,0.,1.);}
  c+=(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00583))+uTime))-.5)/255.;c=mix(c,vec3(1.,.97,.92),F.z);c*=1.-F.y;if(abs(p.y)>.5-F.w)c=vec3(0.);gl_FragColor=vec4(c,1.);}`,
-    { t: T0, b: u(null), d: D0, r: u(null), G: u(new THREE.Vector4(1, 1, 0, 0)), F: u(new THREE.Vector4()), px: PX, uTime: U.uTime, uSSR: u(0), uBloom: u(.055), uLook: u(0), uDof: u(new THREE.Vector4(0, 6, .1, 0)), Pi: u(null), RP: u(new THREE.Matrix4()), Pj: u(null) }, { BLUR: 4 });
+    { t: T0, b: u(null), d: D0, r: u(null), G: u(new THREE.Vector4(1, 1, 0, 0)), F: u(new THREE.Vector4()), px: PX, uTime: U.uTime, uSSR: u(0), uBloom: u(.055), uLook: u(0), uHaze: u(new THREE.Vector3()), uDof: u(new THREE.Vector4(0, 6, .1, 0)), Pi: u(null), RP: u(new THREE.Matrix4()), Pj: u(null) }, { BLUR: 4 });
   const fxaa = FS(`uniform sampler2D t;uniform vec2 px;uniform float sharp;float L(vec3 c){return dot(c,vec3(.3,.59,.11));}
 void main(){vec3 m=texture2D(t,vUv).rgb;float a=L(texture2D(t,vUv+vec2(-1,-1)*px).rgb),b=L(texture2D(t,vUv+vec2(1,-1)*px).rgb),c=L(texture2D(t,vUv+vec2(-1,1)*px).rgb),d=L(texture2D(t,vUv+px).rgb),e=L(m);float lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d)));vec3 o=m;
  if(hi-lo>max(.03,hi*.08)){vec2 g=vec2(-((a+b)-(c+d)),(a+c)-(b+d));float r=max((a+b+c+d)*.03125,.0078);g=clamp(g/(min(abs(g.x),abs(g.y))+r),-8.,8.)*px;vec3 A=.5*(texture2D(t,vUv+g*(-.16667)).rgb+texture2D(t,vUv+g*.16667).rgb),B=A*.5+.25*(texture2D(t,vUv-g*.5).rgb+texture2D(t,vUv+g*.5).rgb);float l=L(B);o=(l<lo||l>hi)?A:B;}
@@ -107,7 +111,7 @@ void main(){vec3 m=texture2D(t,vUv).rgb;float a=L(texture2D(t,vUv+vec2(-1,-1)*px
     let src = main; for (let i = 0; i < bl.length; i++) { T0.value = src.texture; PX.value.set(.5 / src.width * 2, .5 / src.height * 2); down.uniforms.th.value = i ? 0 : 1.0 / R.exposure; pass(down, bl[i]); src = bl[i]; }
     for (let i = bl.length - 1; i > 0; i--) { T0.value = bl[i].texture; PX.value.set(1 / bl[i].width, 1 / bl[i].height); pass(upm, bl[i - 1]); }
     vpNow.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); inv.copy(vpNow).invert(); comp.uniforms.RP.value.multiplyMatrices(hasPrev ? vpPrev : vpNow, inv);
-    T0.value = main.texture; PX.value.set(1 / w, 1 / h); const cu = comp.uniforms; cu.b.value = bl[0].texture; cu.r.value = ssrT.texture; cu.uSSR.value = useSSR ? 1 : 0; cu.uBloom.value = .05 * R.q.bloom; cu.G.value.set(R.exposure, 1, R.desat, 0); cu.Pi.value = cam.projectionMatrixInverse; cu.uLook.value = R.look; cu.uDof.value.set(R.dof, R.dofAt, R.dofRange, 0); cu.F.value.set(hasPrev ? R.blurAmt : 0, R.fade, R.flash, R.bars); pass(comp, ldr);
+    T0.value = main.texture; PX.value.set(1 / w, 1 / h); const cu = comp.uniforms; cu.b.value = bl[0].texture; cu.r.value = ssrT.texture; cu.uSSR.value = useSSR ? 1 : 0; cu.uBloom.value = .05 * R.q.bloom; cu.G.value.set(R.exposure, 1, R.desat, 0); cu.Pi.value = cam.projectionMatrixInverse; cu.uLook.value = R.look; { const e = cam.matrixWorld.elements, fy = Math.hypot(e[8], e[10]); cu.uHaze.value.set(R.haze || 0, .5 + .5 * (e[9] / Math.max(.2, fy)) * cam.projectionMatrix.elements[5], 0); } cu.uDof.value.set(R.dof, R.dofAt, R.dofRange, 0); cu.F.value.set(hasPrev ? R.blurAmt : 0, R.fade, R.flash, R.bars); pass(comp, ldr);
     if (!o.keepPrev) { vpPrev.copy(vpNow); hasPrev = true; } T0.value = ldr.texture; fxaa.uniforms.sharp.value = main.samples ? 0 : .10; pass(fxaa, o.target || null); st.total = a.calls; st.totalTris = a.triangles; R.w = w; R.h = h;
   };
   /** compile every shader the race can need, in parallel where the driver allows it, so nothing hitches later */

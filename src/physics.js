@@ -1,38 +1,43 @@
 // Driving simulation, no graphics: runs in node for tests. Fixed step 1/120 s. The player's car is a 2-axle slip-angle model with weight transfer, friction circle, gears and real flight;
 // rivals follow the route with the same grip limits. The complete state is small and can be saved/restored (rewind).
 import * as T from './track.js';
-import { byId } from './cars_data.js';
+import { byId } from './cars_data.js'; import { PACE } from './maps/pace.js';
 export const DT = 1 / 120, G = 9.81; const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, f) => a + (b - a) * f, sst = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const AF = 1.30, AR = 1.34, L = AF + AR, HALF_W = 1.0, HALF_L = 2.34, CG = .46, K2 = 1.75, PEAK = .165;
 // ---- racing line and speed limits, shared by rivals and the autopilot ----
-export const LINE = new Float32Array(T.N); {
-  const raw = new Float32Array(T.N); for (let i = 0; i < T.N; i++) { const s = i, hw = T.HW[i]; raw[i] = clamp(T.C[i] * 330, -1, 1) * (hw - 2.6);
+export let LINE, KAP; let route = null;
+/** line and bends of the route in use, computed once per route */
+export function prepare() {
+  const R = T.ROUTE; if (route === R) return; route = R; if (R.line) { LINE = R.line; KAP = R.kap; return; } const N = T.N; LINE = R.line = new Float32Array(N); KAP = R.kap = new Float32Array(N);
+  const raw = new Float32Array(N), rail = R.id === 'rail'; for (let i = 0; i < N; i++) { const s = i, hw = T.HW[i]; raw[i] = clamp(T.C[i] * 330, -1, 1) * (hw - 2.6);
+    if (!rail) { let w = 0, v = 0; for (const b of T.SOLIDS) { const k = Math.exp(-(((s - b.s) / (22 + b.hz)) ** 2)); if (k < .02) continue; const a = b.d + b.hx + 1.7, c = b.d - b.hx - 1.7, up = hw - 1 - a, dn = c + hw - 1; w += k; v += k * (up > dn ? a : c); } if (w > .02) { const k = Math.min(1, w * 1.6); raw[i] += (v / w - raw[i]) * k; } continue; }
     if (s > 1500 && s < 2000) { let w = 0, v = 0; for (const b of T.SOLIDS) { const k = Math.exp(-(((s - b.s) / 26) ** 2)); w += k; v += k * (b.d > 0 ? -2.3 : 2.3); } raw[i] = v / Math.max(w, .25); if (s > 1862) raw[i] *= 1 - sst(1862, 1890, s); } if (s >= 1990 && s < 2760) raw[i] = s < 2300 ? 0 : -1.2 * sst(2300, 2420, s) * (1 - sst(2560, 2660, s)); }
-  const R = 26; for (let i = 0; i < T.N; i++) { let a = 0, w = 0; for (let k = -R; k <= R; k += 2) { const j = clamp(i + k, 0, T.N - 1), q = 1 + Math.cos(Math.PI * k / (R + 1)); a += raw[j] * q; w += q; } LINE[i] = a / w; }
+  const Q = 26; for (let i = 0; i < N; i++) { let a = 0, w = 0; for (let k = -Q; k <= Q; k += 2) { const j = clamp(i + k, 0, N - 1), q = 1 + Math.cos(Math.PI * k / (Q + 1)); a += raw[j] * q; w += q; } LINE[i] = a / w; }
+  for (let i = 0; i < N; i++) { const a = Math.max(0, i - 9), b = Math.min(N - 1, i + 9), d2 = (LINE[b] - 2 * LINE[i] + LINE[a]) / 81; KAP[i] = Math.abs(T.C[i] / (1 - LINE[i] * T.C[i]) + d2); }
 }
-const KAP = new Float32Array(T.N); { for (let i = 0; i < T.N; i++) { const a = Math.max(0, i - 9), b = Math.min(T.N - 1, i + 9); const d2 = (LINE[b] - 2 * LINE[i] + LINE[a]) / 81; KAP[i] = Math.abs(T.C[i] / (1 - LINE[i] * T.C[i]) + d2); } }
+/** grip of the road itself; only the surfaces of the newer maps count, so that the first map drives as it always did */
+const mu0 = k => k > 4 ? T.GRIP[k] : 1;
 export const lineAt = (A, s) => { const u = clamp(s, 0, T.N - 1.001), i = u | 0; return A[i] + (A[i + 1] - A[i]) * (u - i); };
 export function profile(car, k = 1, wet = 1) {
-  const P = car.phys, v = new Float32Array(T.N), mu = Math.min(P.grip, P.gripR) * wet * .93 * k; for (let i = 0; i < T.N; i++) { const c = Math.max(KAP[i], 1e-5), den = c - mu * P.down; v[i] = Math.min(car.top * 1.02, den > 0 ? Math.sqrt(mu * G / den) : 999); }
+  prepare(); const P = car.phys, v = new Float32Array(T.N), mu1 = Math.min(P.grip, P.gripR) * wet * .93 * k; for (let i = 0; i < T.N; i++) { const mu = mu1 * mu0(T.kindAt(i, LINE[i])), c = Math.max(KAP[i], 1e-5), den = c - mu * P.down; v[i] = Math.min(car.top * 1.02, den > 0 ? Math.sqrt(mu * G / den) : 999); }
   for (let i = T.N - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * P.brake * .72 * wet * k)); return v;
 }
 const mf = a => Math.sin(1.42 * Math.atan(a * 12.2)) ;                   // lateral force curve, peak 1 near .165 rad, .8 when sliding far
 const newCar = (id, ai) => ({ id, ai, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, r: 0, s: 0, d: 0, u: 0, w: 0, h: 0, pitch: 0, roll: 0, pr: 0, rr: 0, heave: 0, hv: 0, susp: [0, 0, 0, 0], spin: [0, 0, 0, 0], sv: [0, 0, 0, 0], steer: 0, thr: 0, brk: 0, hb: 0, gear: 1, rpm: 0, shiftT: 0, ground: 1, air: 0, g0: 0, landT: -9, landV: 0, slipF: 0, slipR: 0, beta: 0, scrape: 0, side: 0, speed: 0, finish: 0, lat: 0, gp: 0, gr: 0, wrong: 0, stuck: 0, ghostT: 0, ax: 0, tgt: 0, draft: 0 });
 const NUM = Object.keys(newCar()).filter(k => !['id', 'ai', 'susp', 'spin', 'sv'].includes(k)), ARR = ['susp', 'spin', 'sv'];
 export const STATE = NUM.length + 12;
-const PACE = { ridgeback: 95.3, lumen: 97.9, valko: 83.9, arktis: 84.3, aurel: 87.0 };   // seconds the test driver needs, see tools/test_physics.mjs
 export class Sim {
   /** o: {player: carId, rivals: [ids], preset, assist 0..2, manual, difficulty 0..3, wet grip factor} */
   constructor(o) {
-    this.o = { assist: 1, manual: false, difficulty: 1, ...o }; this.t = 0; this.started = false; this.events = []; this.hits = {}; this.ev = { boom: Infinity, express: Infinity };
-    this.wet = o.preset === 'storm' ? .87 : .95; this.cars = [newCar(o.player, false), ...(o.rivals || []).map(id => newCar(id, true))]; this.spec = this.cars.map(c => byId(c.id));
-    const want = PACE[this.cars[0].id] * [1.17, 1.085, 1.025, .985][this.o.difficulty]; this.skill = this.cars.map((c, i) => i ? clamp((PACE[c.id] / (want * (1 + [0, -.006, .004, .012, .020][i]))) ** 1.9, .5, 1.12) : 1);   // rivals are matched to the player's car
+    prepare(); this.o = { assist: 1, manual: false, difficulty: 1, ...o }; this.t = 0; this.started = false; this.events = []; this.hits = {}; this.ev = { boom: Infinity, express: Infinity };
+    this.wet = T.ROUTE.grip[o.preset] ?? (o.preset === 'storm' ? .87 : .95); this.cars = [newCar(o.player, false), ...(o.rivals || []).map(id => newCar(id, true))]; this.spec = this.cars.map(c => byId(c.id));
+    const pace = PACE[T.ROUTE.id] || PACE.rail, want = pace[this.cars[0].id] * [1.17, 1.085, 1.025, .985][this.o.difficulty]; this.skill = this.cars.map((c, i) => i ? clamp((pace[c.id] / (want * (1 + [0, -.006, .004, .012, .020][i]))) ** 1.9, .5, 1.12) : 1);   // rivals are matched to the player's car
     this.prof = this.spec.map((c, i) => profile(c, i ? this.skill[i] : .97, this.wet));
     this.tun = this.spec.map(c => { const n = c.gears, P = c.power * 1000 * .88, top = c.top, g1 = n === 1 ? top * 1.05 : n === 2 ? top * .56 : 19.5, gt = Array.from({ length: n }, (_, i) => n === 1 ? g1 : g1 * (top * 1.05 / g1) ** (i / (n - 1))); return { P, gt, cd: (P / (c.mass * top) - .2) / top ** 2, drv: c.drive === 'AWD' ? 1 : .66 }; });
     // grid: player starts last in a race, alone in time attack
     const n = this.cars.length; this.cars.forEach((c, i) => { const slot = n === 1 ? 0 : i === 0 ? n - 1 : i - 1; this.place(c, T.START - 9 - slot * 8, n === 1 ? 0 : slot % 2 ? 2.6 : -2.6, 0); c.tgt = c.d; });
   }
-  place(c, s, d, v) { const p = T.point(s, d), a = T.at(s); Object.assign(c, { s, d, x: p.x, y: p.y, z: p.z, yaw: a.h, vx: a.tx * v, vz: a.tz * v, vy: 0, r: 0, u: v, w: 0, speed: v, ground: 1, air: 0, pitch: 0, roll: 0, pr: 0, rr: 0, heave: 0, hv: 0, gp: 0, gr: 0, stuck: 0, lat: 0, scrape: 0, beta: 0, gear: 1 }); if (v > 5) { const g = this.tun[this.cars.indexOf(c)]?.gt || []; while (c.gear < g.length && v > g[c.gear - 1] * .9) c.gear++; } }
+  place(c, s, d, v) { const p = T.point(s, d), a = T.at(s); Object.assign(c, { s, d, x: p.x, y: p.y, z: p.z, g0: p.y, yaw: a.h, vx: a.tx * v, vz: a.tz * v, vy: 0, r: 0, u: v, w: 0, speed: v, ground: 1, air: 0, pitch: 0, roll: 0, pr: 0, rr: 0, heave: 0, hv: 0, gp: 0, gr: 0, stuck: 0, lat: 0, scrape: 0, beta: 0, gear: 1 }); if (v > 5) { const g = this.tun[this.cars.indexOf(c)]?.gt || []; while (c.gear < g.length && v > g[c.gear - 1] * .9) c.gear++; } }
   emit(type, o) { this.events.push({ type, t: this.t, ...o }); }
   // ---- save / restore for rewind ----
   save(out) { let k = 0; out[k++] = this.t; for (const c of this.cars) { for (const n of NUM) out[k++] = c[n]; for (const n of ARR) for (let i = 0; i < 4; i++) out[k++] = c[n][i]; } return out; }
@@ -40,17 +45,27 @@ export class Sim {
   load(a, b, f = 0) { let k = 0; const g = () => { const x = a[k], y = b ? b[k] : x; k++; return x + (y - x) * f; }; this.t = g(); for (const c of this.cars) { for (const n of NUM) c[n] = g(); for (const n of ARR) for (let i = 0; i < 4; i++) c[n][i] = g(); c.gear = Math.round(c.gear); c.ground = Math.round(c.ground); c.finish = c.finish > 0 && c.finish <= this.t ? c.finish : 0; }
     for (const id in this.hits) if (this.hits[id].t > this.t) delete this.hits[id]; for (const e in this.ev) if (this.ev[e] > this.t) this.ev[e] = Infinity; }
   /** put the player back on the road */
-  reset() { const c = this.cars[0]; let s = c.s, v = 14; if (s > 1955 && s < 2052) { s = 1893; v = 52; } else if (s > 2675 && s < 2730) { s = 2640; v = 40; } else { s = Math.max(4, s - 4); for (const b of T.SOLIDS) if (Math.abs(s - b.s) < b.hz + 5 && Math.abs(lineAt(LINE, s) - b.d) < b.hx + 1.6) s = b.s - b.hz - 9; } this.place(c, s, clamp(lineAt(LINE, s), -3, 3), v); c.ghostT = this.t + 2; this.emit('respawn', { car: 0 }); }
+  reset() { const c = this.cars[0]; let s = c.s, v = 14; const rail = T.ROUTE.id === 'rail'; if (rail && s > 1955 && s < 2052) { s = 1893; v = 52; } else if (rail && s > 2675 && s < 2730) { s = 2640; v = 40; } else { s = Math.max(4, s - 4); for (const b of T.SOLIDS) if (Math.abs(s - b.s) < b.hz + 5 && Math.abs(lineAt(LINE, s) - b.d) < b.hx + 1.6) s = b.s - b.hz - 9; } this.place(c, s, T.TRAFFIC.length ? this.free(s, clamp(lineAt(LINE, s), -3, 3), 60) : clamp(lineAt(LINE, s), -3, 3), v); c.ghostT = this.t + 2; this.emit('respawn', { car: 0 }); }
   step(input) {
     const dt = DT; this.t += this.started ? dt : 0; const a = this.cars;
     if (this.started) this.player(a[0], this.spec[0], this.tun[0], input, dt); else this.idle(a[0], this.tun[0], input, dt);
     for (let i = 1; i < a.length; i++) this.rival(a[i], i, dt); this.contacts(); this.contacts(true); for (const c of a) this.inside(c); const p = a[0];
-    if (this.ev.boom === Infinity && p.s > T.BOOM_S && p.s < 2040) { this.ev.boom = this.t; this.emit('boom', {}); }
-    if (this.ev.express === Infinity && p.s > T.EXPRESS.trig && p.s < 2400) { this.ev.express = this.t; this.emit('express', {}); }
+    if (this.ev.boom === Infinity && p.s > T.BOOM_S && p.s < T.BOOM_S + 172) { this.ev.boom = this.t; this.emit('boom', {}); }
+    if (this.ev.express === Infinity && p.s > T.EXPRESS.trig && p.s < T.EXPRESS.trig + 350) { this.ev.express = this.t; this.emit('express', {}); }
     for (let i = 0; i < a.length; i++) if (!a[i].finish && a[i].s >= T.FINISH) { a[i].finish = this.t; this.emit('finish', { car: i }); }
   }
   idle(c, q, inp, dt) { const t = inp.throttle || 0; c.thr = t; c.rpm += ((t > .05 ? .35 + .55 * t + .04 * Math.sin(this.idleT = (this.idleT || 0) + dt * 40) : .10) - c.rpm) * Math.min(1, dt * 7); this.springs(c, 0, 0, dt, t * .4); }
-  surface(c) { const k = T.at(c.s, _a).kind; return k === T.K.DECK ? .955 : k === T.K.RAILPLATE ? .965 : k === T.K.STONE ? .96 : 1; }
+  surface(c) { return T.GRIP[T.PATCHES.length ? T.kindAt(c.s, c.d) : T.at(c.s, _a).kind]; }
+  /** lateral place near `want` that is free of obstacles and slower traffic over the next stretch; u = own speed, d0 = own place. this.hold = speed to brake to while the way is not free yet (0 = none) */
+  free(s, want, u, d0 = want, look = 2.2) {
+    this.hold = 0; const room = lineAt(T.HW, s) - .1, B = _b; let n = 0; const add = (d, hx, ds, v) => { const e = B[n++] ||= [0, 0, 0, 0]; e[0] = d - hx - 1.6; e[1] = d + hx + 1.6; e[2] = ds; e[3] = v; };
+    for (const b of T.SOLIDS) { const ds = b.s - s; if (ds > -b.hz - 4 && ds < 18 + u * look) add(b.d, b.hx, ds - b.hz - 2.4, 0); }
+    for (const q of T.TRAFFIC) { const ds = T.trafficS(q, this.t) - s; if (ds > -q.hz - 4 && ds < 16 + q.hz + Math.max(4, u - q.v) * (look + .4)) add(q.d, q.hx, ds - q.hz - 2.4, q.v); }
+    this.busy = n; if (!n) return want; let best = 1e9, out = clamp(d0, -room, room);
+    const test = d => { if (Math.abs(d) > room) return; let c = Math.abs(d - want) * .6 + Math.abs(d - d0); for (let i = 0; i < n; i++) { const b = B[i]; if (d > b[0] + .01 && d < b[1] - .01) return; if ((d0 < b[1]) !== (d < b[1]) || (d0 > b[0]) !== (d > b[0])) { const tt = b[2] / Math.max(1, u - b[3]), far = d > d0 ? b[1] - d0 : d0 - b[0]; if (tt < far / 4.6 + .25) c += 30; } } if (c < best) { best = c; out = d; } };
+    test(clamp(want, -room, room)); test(out); for (let i = 0; i < n; i++) { test(B[i][0]); test(B[i][1]); }
+    for (let i = 0; i < n; i++) { const b = B[i]; if (d0 <= b[0] + .65 || d0 >= b[1] - .65) continue; const tt = b[2] / Math.max(1, u - b[3]), side = best > 1e8 ? 99 : out > d0 ? b[1] - d0 : d0 - b[0]; if (tt < side / 4 + .45 && u > b[3]) { const h = Math.max(4, b[3] + Math.sqrt(12 * Math.max(0, b[2] - 2))); this.hold = this.hold ? Math.min(this.hold, h) : h; } } return out;
+  }
   player(c, C, Q, inp, dt) {
     const P = C.phys, as = this.o.assist, auto = c.finish > 0; if (auto) inp = this.autopilot(0, .55);
     const thr = inp.throttle || 0, brkIn = inp.brake || 0; let st = clamp(inp.steer || 0, -1, 1); c.hb = inp.handbrake ? 1 : 0;
@@ -114,9 +129,14 @@ export class Sim {
     c.scrape = 1; c.side = sg; const f = 1 - dt * .5; c.vx *= f; c.vz *= f;
   }
   objects(c, i) {
-    for (const b of T.SOLIDS) { const ds = c.s - b.s; if (Math.abs(ds) > b.hz + 3) continue; const ps = c.yaw - c.h, ex = Math.abs(Math.cos(ps)) * HALF_W + Math.abs(Math.sin(ps)) * HALF_L + b.hx, ez = Math.abs(Math.cos(ps)) * HALF_L + Math.abs(Math.sin(ps)) * HALF_W + b.hz, dd = c.d - b.d, px = ex - Math.abs(dd), pz = ez - Math.abs(ds); if (px <= 0 || pz <= 0 || c.y > T.DECK_Y + b.hy * 2) continue;
+    for (const b of T.SOLIDS) { const ds = c.s - b.s; if (Math.abs(ds) > b.hz + 3) continue; const ps = c.yaw - c.h, ex = Math.abs(Math.cos(ps)) * HALF_W + Math.abs(Math.sin(ps)) * HALF_L + b.hx, ez = Math.abs(Math.cos(ps)) * HALF_L + Math.abs(Math.sin(ps)) * HALF_W + b.hz, dd = c.d - b.d, px = ex - Math.abs(dd), pz = ez - Math.abs(ds); if (px <= 0 || pz <= 0 || c.y > (T.ROUTE.id === 'rail' ? T.DECK_Y : T.at(b.s, _a).y) + b.hy * 2) continue;
       T.at(c.s, _a); const vl = c.vx * _a.lx + c.vz * _a.lz, vt = c.vx * _a.tx + c.vz * _a.tz; if (px < pz * .8 || px < .55) { const sg = Math.sign(dd); c.x += _a.lx * sg * px; c.z += _a.lz * sg * px; c.d += sg * px; if (vl * sg < 0) { const k = 1 - Math.min(.5, -vl * sg * .03); c.vx = _a.tx * vt * k - _a.lx * vl * .25; c.vz = _a.tz * vt * k - _a.lz * vl * .25; c.r += sg * .25; if (-vl * sg > 1.2) this.emit('wall', { car: i, imp: -vl * sg, side: -sg }); } c.scrape = 1; c.side = -sg; }
       else { const sg = Math.sign(ds); c.x += _a.tx * sg * pz; c.z += _a.tz * sg * pz; c.s += sg * pz; if (vt * sg < 0) { if (Math.abs(vt) > 1.5) this.emit('crash', { car: i, imp: Math.abs(vt) }); c.vx = -_a.tx * vt * .18 + _a.lx * vl * .5; c.vz = -_a.tz * vt * .18 + _a.lz * vl * .5; c.r += (dd > 0 ? 1 : -1) * Math.min(2.2, Math.abs(vt) * .05); } } }
+    // ordinary traffic: boxes that move with the road; the hit is felt relative to their speed
+    for (let k = 0; k < T.TRAFFIC.length; k++) { const q = T.TRAFFIC[k], ds = c.s - T.trafficS(q, this.t); if (Math.abs(ds) > q.hz + 3.5) continue; const ps = c.yaw - c.h, ex = Math.abs(Math.cos(ps)) * HALF_W + Math.abs(Math.sin(ps)) * HALF_L + q.hx, ez = Math.abs(Math.cos(ps)) * HALF_L + Math.abs(Math.sin(ps)) * HALF_W + q.hz, dd = c.d - q.d, px = ex - Math.abs(dd), pz = ez - Math.abs(ds); if (px <= 0 || pz <= 0) continue;
+      T.at(c.s, _a); let vl = c.vx * _a.lx + c.vz * _a.lz, vt = c.vx * _a.tx + c.vz * _a.tz; const rel = vt - q.v; if (px < pz * .8 || px < .5) { const sg = Math.sign(dd) || 1; c.x += _a.lx * sg * px; c.z += _a.lz * sg * px; c.d += sg * px; if (vl * sg < 0) { if (-vl * sg > 1) this.emit('wall', { car: i, imp: Math.min(12, -vl * sg), side: -sg }); vl *= -.3; c.r += sg * .2; } vt -= rel * .02; c.scrape = 1; c.side = -sg; }
+      else { const sg = Math.sign(ds) || 1; c.x += _a.tx * sg * pz; c.z += _a.tz * sg * pz; c.s += sg * pz; if (rel * sg < 0) { if (Math.abs(rel) > 1.5) this.emit(Math.abs(rel) > 14 ? 'crash' : 'wall', { car: i, imp: Math.abs(rel) * .7, side: 0 }); vt = q.v - rel * .12; vl *= .6; c.r += (dd > 0 ? 1 : -1) * Math.min(1.4, Math.abs(rel) * .03); } }
+      c.vx = _a.tx * vt + _a.lx * vl; c.vz = _a.tz * vt + _a.lz * vl; if (c.ai) c.u = Math.max(0, vt); }
     if (c.y > T.at(c.s, _a).y + T.ramp(c.s) + 1.2) return;
     for (const p of T.PROPS) { if (this.hits[p.id]) continue; const ds = p.s - c.s; if (ds > 4 || ds < -3) continue; const cs = Math.cos(c.yaw - c.h), sn = Math.sin(c.yaw - c.h), dx = p.d - c.d, f = ds * cs + dx * sn, l = dx * cs - ds * sn; if (Math.abs(f) > HALF_L + p.hz || Math.abs(l) > HALF_W + p.hx * .9) continue;
       const q = T.point(p.s, p.d), w = ((p.id * 7919) % 97) / 97, k = 1 - p.m / 1500; this.hits[p.id] = { t: this.t, x: q.x, y: q.y, z: q.z, vx: c.vx * (.75 + .5 * w) + _a.lx * (l * 3 + (w - .5) * 5), vy: 1.5 + c.speed * (.05 + .07 * w), vz: c.vz * (.75 + .5 * w) + _a.lz * (l * 3 + (w - .5) * 5), w }; if (!c.ai) { c.vx *= k; c.vz *= k; } this.emit('smash', { car: i, prop: p.id, kind: p.type, v: c.speed }); }
@@ -128,12 +148,12 @@ export class Sim {
     // look ahead for cars and pick a lane
     let want = lineAt(LINE, c.s + c.u * .35) + (i % 2 ? .5 : -.5); if (this.t < 6) want = lerp(c.tgt, want, sst(1.5, 6, this.t)); let block = 0;
     for (let j = 0; j < this.cars.length; j++) { if (j === i) continue; const o = this.cars[j], ds = o.s - c.s, dd = o.d - c.d; if (ds > 0 && ds < 6 + Math.max(0, c.u - o.speed) * 1.4 && Math.abs(dd) < 2.5) { const room = lineAt(T.HW, c.s) + .2, side = o.d > want + .3 ? -1 : o.d < want - .3 ? 1 : (i % 2 ? 1 : -1); want = clamp(o.d + side * 2.7, -room, room); if (ds < 6.5) block = Math.max(block, o.speed); } else if (Math.abs(ds) < 5.2 && Math.abs(dd) < 2.9) want = clamp(o.d - Math.sign(dd || 1) * 2.9 * 1, -lineAt(T.HW, c.s) - .1, lineAt(T.HW, c.s) + .1); }
-    for (const b of T.SOLIDS) { const ds = b.s - c.s; if (ds > -b.hz - 3 && ds < 42 && Math.abs(want - b.d) < b.hx + 1.35) want = b.d + (b.d > 0 ? -1 : 1) * (b.hx + 1.5); }
+    if (T.ROUTE.id !== 'rail') { want = this.free(c.s, want, c.u, c.d); if (this.hold) vmax = Math.min(vmax, this.hold); } else for (const b of T.SOLIDS) { const ds = b.s - c.s; if (ds > -b.hz - 3 && ds < 42 && Math.abs(want - b.d) < b.hx + 1.35) want = b.d + (b.d > 0 ? -1 : 1) * (b.hx + 1.5); }
     if (block) vmax = Math.min(vmax, block + .5);
-    const mu = P.gripR * this.wet, trac = Math.min(Q.P * .96 / (C.mass * Math.max(c.u, 7)), mu * (G + P.down * c.u * c.u) * Q.drv * (.86 + .14 * this.skill[i])); let ax = c.u < vmax ? trac * clamp((vmax - c.u) * .6, 0, 1) - Q.cd * c.u * c.u : -Math.min(P.brake * .95, (c.u - vmax) * 4); if (!c.ground) ax = -.1; c.thr = ax > .5 ? 1 : 0; c.brk = ax < -2.5 ? clamp(-ax / 9, 0, 1) : 0;
+    const mu = P.gripR * this.wet * mu0(T.PATCHES.length ? T.kindAt(c.s, c.d) : 0), trac = Math.min(Q.P * .96 / (C.mass * Math.max(c.u, 7)), mu * (G + P.down * c.u * c.u) * Q.drv * (.86 + .14 * this.skill[i])); let ax = c.u < vmax ? trac * clamp((vmax - c.u) * .6, 0, 1) - Q.cd * c.u * c.u : -Math.min(P.brake * .95, (c.u - vmax) * 4); if (!c.ground) ax = -.1; c.thr = ax > .5 ? 1 : 0; c.brk = ax < -2.5 ? clamp(-ax / 9, 0, 1) : 0;
     c.u = Math.max(0, c.u + ax * dt); const lim = lineAt(T.HW, c.s) + 1.2 - HALF_W; const vlT = c.ground ? clamp((want - c.d) * 1.15, -1, 1) * Math.min(5.2, c.u * .13) : c.w; c.w += clamp(vlT - c.w, -dt * 13, dt * 13); c.d = clamp(c.d + c.w * dt, -lim, lim); T.at(c.s, _a); c.s += c.u * dt / Math.max(.5, 1 - c.d * _a.curv); T.at(c.s, _a); c.h = _a.h;
     const q = T.point(c.s, c.d, _q); const ps = Math.atan2(c.w, Math.max(6, c.u)), ay = c.u * c.u * _a.curv, hot = clamp(Math.abs(ay) / (mu * G) - .72, 0, .5); c.beta = -Math.sign(ay) * hot * .30; c.yaw = _a.h + ps - c.beta; c.steer = clamp(_a.curv * L * 1.6 + ps * .5 + c.beta * .9, -.5, .5); c.slipR = hot * 1.7 * (c.ground ? 1 : 0); c.slipF = 0; c.x = q.x; c.z = q.z; c.vx = _a.tx * c.u + _a.lx * c.w; c.vz = _a.tz * c.u + _a.lz * c.w; c.speed = c.u;
-    this.vertical(c, dt); if (c.y < T.at(c.s, _a).y - 12) { this.place(c, 2062, c.d, 40); }
+    this.vertical(c, dt); if (c.y < T.at(c.s, _a).y - 12) { this.place(c, T.ROUTE.id === 'rail' ? 2062 : c.s, c.d, 40); }
     if (c.ground) this.objects(c, i);
     const gt = Q.gt; while (c.gear < gt.length && c.u > gt[c.gear - 1] * .97) c.gear++; while (c.gear > 1 && c.u < gt[c.gear - 2] * .7) c.gear--; c.rpm += (Math.max(.12, c.u / gt[c.gear - 1]) - c.rpm) * Math.min(1, dt * 18); c.ax += (ax - c.ax) * Math.min(1, dt * 10); c.lat = ay;
     for (let k = 0; k < 4; k++) { c.sv[k] = c.u / .35; c.spin[k] = (c.spin[k] + c.sv[k] * dt) % (Math.PI * 200); } this.springs(c, c.ground ? c.ax : 0, c.ground ? ay : 0, dt, 0);
@@ -155,12 +175,14 @@ export class Sim {
   push(c, x, z) { if (c.ai) { T.at(c.s, _a); c.s += x * _a.tx + z * _a.tz; c.d += x * _a.lx + z * _a.lz; } c.x += x; c.z += z; }
   kick(c, x, z) { if (c.ai) { T.at(c.s, _a); c.u = Math.max(0, c.u + x * _a.tx + z * _a.tz); c.w += x * _a.lx + z * _a.lz; } else { c.r += clamp((x * Math.cos(c.yaw) - z * Math.sin(c.yaw)) * .04, -.5, .5); } c.vx += x; c.vz += z; }
   order() { return this.cars.map((c, i) => i).sort((a, b) => { const p = this.cars[a], q = this.cars[b]; return p.finish || q.finish ? (p.finish || 1e9) - (q.finish || 1e9) || q.s - p.s : q.s - p.s; }); }
+  /** racing line with smooth lane changes around obstacles */
+  aim(c, s2) { const w = this.free(c.s, lineAt(LINE, s2), c.speed, c.d), dt = clamp(this.t - (this.aimT ?? this.t), 0, .05), l = lineAt(LINE, s2); if (this.aimO === undefined || this.t < this.aimT) this.aimO = 0; this.aimT = this.t; this.aimO += clamp(w - l - this.aimO, -7 * dt, 7 * dt); const e = lineAt(LINE, c.s) + this.aimO - c.d; return l + this.aimO + clamp(e * .9, -2.5, 2.5); }
   /** drives car 0 with its real physics: tests, attract mode, after the finish */
   autopilot(i = 0, k = 1) {
-    const c = this.cars[i], la = 5 + c.speed * .32, s2 = Math.min(T.LEN - 2, c.s + la), p = T.point(s2, c.finish ? clamp(c.d, -3, 3) : lineAt(LINE, s2), _q), dx = p.x - c.x, dz = p.z - c.z, dir = Math.atan2(dx, dz), vel = c.speed > 3 ? Math.atan2(c.vx, c.vz) : c.yaw; let e = dir - vel; e = Math.atan2(Math.sin(e), Math.cos(e)); const kap = 2 * Math.sin(e) / la, mu = this.spec[i].phys.grip * this.wet * (G + this.spec[i].phys.down * c.speed ** 2);
-    let vt = Math.min(lineAt(this.prof[i], c.s + c.speed * .10), lineAt(this.prof[i], c.s + 4)) * k; if (c.finish) vt = Math.min(24, Math.max(0, (T.LEN - 40 - c.s) * .6)); const ev = vt - c.speed; const low = 1 - sst(4, 24, c.speed); let st = low > .5 ? clamp(e * 2.2, -1, 1) : clamp(kap * c.speed ** 2 / mu * 1.25 + e * 1.6, -1, 1);
+    const c = this.cars[i], la = 5 + c.speed * .32, s2 = Math.min(T.LEN - 2, c.s + la), p = T.point(s2, c.finish ? clamp(c.d, -3, 3) : T.ROUTE.id === 'rail' ? lineAt(LINE, s2) : this.aim(c, s2), _q), dx = p.x - c.x, dz = p.z - c.z, dir = Math.atan2(dx, dz), vel = c.speed > 3 ? Math.atan2(c.vx, c.vz) : c.yaw; let e = dir - vel; e = Math.atan2(Math.sin(e), Math.cos(e)); const kap = 2 * Math.sin(e) / la, mu = this.spec[i].phys.grip * this.wet * (G + this.spec[i].phys.down * c.speed ** 2);
+    let vt = Math.min(lineAt(this.prof[i], c.s + c.speed * .10), lineAt(this.prof[i], c.s + 4)) * k; if (T.ROUTE.id !== 'rail') { if (this.busy) vt *= .93; if (this.hold) vt = Math.min(vt, this.hold); } if (c.finish) vt = Math.min(24, Math.max(0, (T.LEN - 40 - c.s) * .6)); const ev = vt - c.speed; const low = 1 - sst(4, 24, c.speed); let st = low > .5 ? clamp(e * 2.2, -1, 1) : clamp(kap * c.speed ** 2 / mu * 1.25 + e * 1.6, -1, 1);
     const sl = Math.abs(c.beta) > .10 && c.ground; if (sl) st = clamp(st + c.beta * 2.4, -1, 1);
     return { throttle: clamp(ev * .5 + .15, 0, 1) * (Math.abs(st) > .85 ? .75 : 1) * (sl ? .55 : 1), brake: ev < -.8 ? clamp(-ev * .25, 0, 1) : 0, steer: st, handbrake: false };
   }
 }
-const _a = {}, _p = {}, _q = {}; const performanceT = s => (s.idleT2 = (s.idleT2 || 0) + DT);
+const _a = {}, _p = {}, _q = {}, _b = []; const performanceT = s => (s.idleT2 = (s.idleT2 || 0) + DT);

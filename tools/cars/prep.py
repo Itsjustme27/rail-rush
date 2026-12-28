@@ -121,4 +121,4 @@ def main():
         json.dump(head,open(f'{out}/{cid}.json','w'))
         for i in j['images']:
             v=j['bufferViews'][i['bufferView']];open(f"{out}/tex_{i['name']}.{'png' if 'png' in i['mimeType'] else 'jpg'}",'wb').write(bin_[v.get('byteOffset',0):v.get('byteOffset',0)+v['byteLength']])
-main()
+if __name__=="__main__": main()

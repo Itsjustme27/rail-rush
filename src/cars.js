@@ -1,4 +1,4 @@
-// The five supplied cars: decoding, one palette material, LODs, wheel/caliper/steering placement, lamps, contact shadow.
+// The supplied cars: decoding, one palette material, LODs, wheel/caliper/steering placement, lamps, contact shadow.
 import * as THREE from 'three';
 import { MeshoptDecoder as D } from 'meshoptimizer';
 import { asset, inflate, release } from './core/assets.js';
@@ -15,7 +15,7 @@ const VDECL = `attribute vec4 aMA;uniform vec3 uLo,uSz;uniform highp sampler2D u
 const VERT = `p=uLo+position*uSz;float q_=floor(aMA.w*65535.+.5);float mi=mod(q_,256.);vAO=floor(q_/256.)/255.;vA=texelFetch(uPal,ivec2(int(mi),0),0);vB=texelFetch(uPal,ivec2(int(mi),1),0);
 vec2 o_=normal.xy;vec3 nn=vec3(o_,1.-abs(o_.x)-abs(o_.y));float t_=max(-nn.z,0.);nn.xy+=vec2(nn.x>=0.?-t_:t_,nn.y>=0.?-t_:t_);n=normalize(nn);vL=p;`;
 const FDECL = `uniform highp sampler2DArray uTex;uniform vec4 uPaint,uCarL,uIn;uniform vec3 uLamp;flat varying vec4 vA;flat varying vec4 vB;varying float vAO;varying vec3 vL;
-vec2 dUx,dUy;vec3 tex_(float l){vec3 c=textureGrad(uTex,vec3(vUv,l),dUx,dUy).rgb;return c*c;}
+uniform sampler2D uCol,uMask;vec2 dUx,dUy;vec3 tex_(float l){vec3 c=textureGrad(uTex,vec3(vUv,l),dUx,dUy).rgb;return c*c;}
 vec3 dWx,dWy;vec3 bump(vec3 n,float l,float k){vec3 dp1=dWx,dp2=dWy;vec2 d1=dUx,d2=dUy;vec3 a=cross(dp2,n),b=cross(n,dp1);vec3 T=a*d1.x+b*d2.x,B=a*d1.y+b*d2.y;float m=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-20));vec3 t=textureGrad(uTex,vec3(vUv,l),d1,d2).xyz*2.-1.;return normalize(n+k*(T*t.x+B*t.y)*m);}
 // uCarL: tail 0..1, brake 0..1, head lamps, amber.  uIn: tunnel 0..1, lamp glow colour strength.. ; uLamp: direction to the nearest tunnel lamp * strength
 vec3 carShade(Surf s,vec3 w){vec3 v=normalize(uCam-w),n=s.n;float nv=max(dot(n,v),.02);float sun=1.-uIn.x;float sh=shadowAt(w,n)*sun;float nl=max(dot(n,uSunDir),0.);
@@ -38,8 +38,9 @@ else if(k<11.5){vec3 t=tex_(1.);s.albedo=vec3(.01);s.emit=t*1.6;}
 else if(k<12.5){s.albedo=vec3(.016)+tex_(4.)*.10;s.n=bump(s.n,5.,.8);}
 else if(k<13.5){s.albedo=vec3(.010)+tex_(2.)*.55;s.n=bump(s.n,3.,.6);}
 else if(k<14.5){s.emit=vec3(.80,.90,1.)*uCarL.z*.6;}
+else if(k>19.5){vec3 t=textureGrad(uCol,vUv,dUx,dUy).rgb,q=textureGrad(uMask,vUv,dUx,dUy).rgb;float pa=smoothstep(.15,.85,q.r),gl=smoothstep(.3,.7,q.g),tl=smoothstep(.72,.92,q.b),hd=smoothstep(.25,.45,q.b)*(1.-tl);
+ s.albedo=mix(mix(t,vec3(.007,.008,.010),gl),uPaint.rgb*t.g*2.,pa);s.metal=uPaint.w*pa;s.rough=mix(mix(.60,.38,pa),.06,gl);s.coat=max(pa,max(gl,(tl+hd)*.8));s.emit=vec3(1.,.035,.012)*tl*(.12+uCarL.x*1.3+uCarL.y*7.)+vec3(.80,.90,1.)*hd*t.g*uCarL.z*.55;}
 else {s.emit=vec3(.35,.004,.002)*uCarL.y;}`;
-const mats = new Map();
 function material(kind, u) {
   const base = { car: true, color: false, uniforms: { ...TX, ...u }, vdecl: VDECL, vert: VERT, fdecl: FDECL, shade: 'carShade(s,vW)' };
   if (kind === 'glass') {   // clear covers and windows: reflection over a tint
@@ -53,22 +54,24 @@ const PIPES = { ridgeback: { x: [.40, .53, -.40, -.53], y: .325, r: .0415, R: .0
 /** puts smooth open pipes in their place, same size and position. v: vertices (8 x 16 bit), I: indices. Returns both. */
 function openPipes(Q, h, g, v, I, seg) {
   const pal = n => h.pal.findIndex(p => p.n === n), skin = pal(Q.skin), gap = pal('Gap'), steel = pal('Exhaust'), chrome = pal('Chrome'), sz = g.hi.map((a, i) => a - g.lo[i]), at = (i, k) => g.lo[k] + v[i * 8 + k] / 65535 * sz[k], n = v.length / 8;
-  const old = i => { const m = v[i * 8 + 3] & 255, z = at(i, 2); return (m === skin || m === gap && Math.abs(z - Q.z - .014) < .003) && z < Q.base + .004 && Q.x.some(x => Math.hypot(at(i, 0) - x, at(i, 1) - Q.y) < Q.R + .002); }, J = [], V = []; for (let t = 0; t < I.length; t += 3) if (!(old(I[t]) && old(I[t + 1]) && old(I[t + 2]))) J.push(I[t], I[t + 1], I[t + 2]);
+  const old = i => { if (Q.add) return false; const m = v[i * 8 + 3] & 255, z = at(i, 2); return (m === skin || m === gap && Math.abs(z - Q.z - .014) < .003) && z < Q.base + .004 && Q.x.some(x => Math.hypot(at(i, 0) - x, at(i, 1) - Q.y) < Q.R + .002); }, J = [], V = []; for (let t = 0; t < I.length; t += 3) if (!(old(I[t]) && old(I[t + 1]) && old(I[t + 2]))) J.push(I[t], I[t + 1], I[t + 2]);
   const { r, R, z, deep } = Q, B = [[skin, [R, Q.base, 1, 0, .1], [R, z + .008, 1, 0, .8]], [chrome, [R, z + .008, 1, 0, .9], [R - .0012, z + .0025, .85, -.5, 1], [R - .004, z, .1, -1, 1], [r + .002, z + .0008, -.5, -.86, 1], [r, z + .004, -1, -.1, .9]], [steel, [r, z + .004, -1, 0, .85], [r, z + .022, -1, 0, .5], [r, deep, -1, 0, 0]], [gap, [r, deep, 0, -1, 0], [0, deep, 0, -1, 0]]];      // bands from the outside to the inside: radius, z, normal (outwards, z), light that gets there
   for (const x of Q.x) for (const [m, ...P] of B) { const o = n + V.length / 8, w = seg + 1; for (const [q, zz, nr, nz, ao] of P) for (let i = 0; i <= seg; i++) { const a = i / seg * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a), N = [c * nr, s * nr, nz], k = 1 / (Math.abs(N[0]) + Math.abs(N[1]) + Math.abs(nz)), sg = t => t >= 0 ? 1 : -1; let ox = N[0] * k, oy = N[1] * k; if (nz < 0) [ox, oy] = [(1 - Math.abs(oy)) * sg(ox), (1 - Math.abs(ox)) * sg(oy)];
       V.push(...[x + c * q, Q.y + s * q, zz].map((p, k) => Math.round((p - g.lo[k]) / sz[k] * 65535)), m | Math.round(ao * 255) << 8, Math.round(ox * 32767) & 65535, Math.round(oy * 32767) & 65535, 0, 0); }
     for (let j = 0; j + 1 < P.length; j++) for (let i = 0; i < seg; i++) { const a = o + j * w + i, b = a + w; J.push(a, b, a + 1, a + 1, b, b + 1); } }
   const w = new Uint16Array(v.length + V.length); w.set(v); w.set(V, v.length); g.nv = w.length / 8; return [w, new Uint32Array(J)];
 }
+const NONE = new THREE.DataTexture(new Uint8Array(4), 1, 1); NONE.needsUpdate = true;
 class Model {
   constructor(id) { this.id = id; }
   async load() {
-    const raw = await inflate(await asset(`car_${this.id}.bin`)); release(`car_${this.id}.bin`); await D.ready; const n = new DataView(raw).getUint32(0, true), h = this.h = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))), base = 4 + n;
+    const raw = await inflate(await asset(`car_${this.id}.bin`)); release(`car_${this.id}.bin`); await D.ready; const n = new DataView(raw).getUint32(0, true), h = this.h = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))), base = 4 + n; this.skin = { uCol: { value: NONE }, uMask: { value: NONE } };
+    if (h.img) (await Promise.all(h.img.map(([o, l]) => createImageBitmap(new Blob([new Uint8Array(raw, base + o, l)], { type: 'image/jpeg' }), { colorSpaceConversion: 'none' })))).forEach((im, i) => { const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; if (!i) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; t.onUpdate = () => { im.close(); t.onUpdate = null; }; this.skin[i ? 'uMask' : 'uCol'].value = t; });
     const pal = new Float32Array(64 * 2 * 4); h.pal.forEach((p, i) => { pal.set([...p.c.slice(0, 3), p.k], i * 4); pal.set([p.r, p.m, p.cc, p.c[3]], (64 + i) * 4); });
     this.pal = new THREE.DataTexture(pal, 64, 2, THREE.RGBAFormat, THREE.FloatType); this.pal.needsUpdate = true; const pc = h.pal.find(p => p.k === 1); this.origPaint = [...pc.c.slice(0, 3), pc.m];
     const farPal = pal.slice(); h.pal.forEach((p, i) => { if (p.k === 2) farPal.set([.006, .008, .010, 0], i * 4), farPal.set([.05, .1, 1, 1], (64 + i) * 4); if (p.k === 4) farPal.set([.2, .004, .003, 5], i * 4); if (p.k === 8) farPal.set([.006, .006, .007, 0], i * 4); }); this.palFar = new THREE.DataTexture(farPal, 64, 2, THREE.RGBAFormat, THREE.FloatType); this.palFar.needsUpdate = true;
     this.lods = h.lods.map((L, li) => { const o = {}; for (const [k, g] of Object.entries(L)) { const vb = new Uint8Array(g.nv * 16), ib = new Uint8Array(g.ni * 4); D.decodeVertexBuffer(vb, g.nv, 16, new Uint8Array(raw, base + g.v[0], g.v[1])); D.decodeIndexBuffer(ib, g.ni, 4, new Uint8Array(raw, base + g.i[0], g.i[1]));
-      const Q = k === 'body' && li < 2 && PIPES[this.id], raw16 = new Uint16Array(vb.buffer), raw32 = new Uint32Array(ib.buffer), [s, I] = Q ? openPipes(Q, h, g, raw16, raw32, li ? 24 : 36) : [raw16, raw32], P = new Uint16Array(g.nv * 4), N = new Int16Array(g.nv * 2), T = new Float32Array(g.nv * 2); for (let i = 0; i < g.nv; i++) { P.set(s.subarray(i * 8, i * 8 + 4), i * 4); N[i * 2] = s[i * 8 + 4]; N[i * 2 + 1] = s[i * 8 + 5]; T[i * 2] = half(s[i * 8 + 6]); T[i * 2 + 1] = half(s[i * 8 + 7]); }
+      const Q = k === 'body' && li < 2 && (PIPES[this.id] || h.pipes), raw16 = new Uint16Array(vb.buffer), raw32 = new Uint32Array(ib.buffer), [s, I] = Q ? openPipes(Q, h, g, raw16, raw32, li ? 24 : 36) : [raw16, raw32], P = new Uint16Array(g.nv * 4), N = new Int16Array(g.nv * 2), T = new Float32Array(g.nv * 2); for (let i = 0; i < g.nv; i++) { P.set(s.subarray(i * 8, i * 8 + 4), i * 4); N[i * 2] = s[i * 8 + 4]; N[i * 2 + 1] = s[i * 8 + 5]; const pic = h.pal[s[i * 8 + 3] & 255].k === 20; T[i * 2] = pic ? s[i * 8 + 6] / 65535 : half(s[i * 8 + 6]); T[i * 2 + 1] = pic ? s[i * 8 + 7] / 65535 : half(s[i * 8 + 7]); }
       const G = new THREE.BufferGeometry(), pa = new THREE.BufferAttribute(P, 4, true); G.setAttribute('position', pa); G.setAttribute('aMA', pa); G.setAttribute('normal', new THREE.BufferAttribute(N, 2, true)); G.setAttribute('uv', new THREE.BufferAttribute(T, 2)); G.setIndex(new THREE.BufferAttribute(g.nv < 65536 ? new Uint16Array(I) : I, 1));
       const c = g.lo.map((a, i) => (a + g.hi[i]) / 2); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(...c), Math.hypot(...g.hi.map((a, i) => a - c[i])) + .05); G.boundingBox = new THREE.Box3(new THREE.Vector3(...g.lo), new THREE.Vector3(...g.hi)); G.userData = { lo: { value: new THREE.Vector3(...g.lo) }, sz: { value: new THREE.Vector3(...g.hi.map((a, i) => a - g.lo[i])) } }; o[k] = G; } return o; });
     this.wheels = h.wheels.map(w => new THREE.Vector3(...w)); this.rF = h.wheels[0][1]; this.rR = h.wheels[2][1]; this.box = h.box; this.steer = h.steer;
@@ -83,7 +86,7 @@ export class CarView {
   constructor(model, { shadow = null, minLod = 0, shadowLod = 1 } = {}) {
     this.model = model; this.u = { uPaint: { value: new THREE.Vector4(1, 1, 1, 0) }, uCarL: { value: new THREE.Vector4(.4, 0, 2, 0) }, uIn: { value: new THREE.Vector4(0, 0, 0, 0) }, uLamp: { value: new THREE.Vector3(0, 1, 0) } };
     this.root = new THREE.Group(); this.root.name = 'car_' + model.id; this.body = new THREE.Group(); this.root.add(this.body); this.lods = []; this.steerA = 0; this.minLod = minLod;
-    model.lods.forEach((L, li) => { if (li < minLod) { this.lods.push(null); return; } const g = new THREE.Group(), b = new THREE.Group(), far = li >= 2, set = { g, b, wh: [] }, pal = { uPal: { value: far ? model.palFar : model.pal } }, mk = (k, geo) => material(k, { ...this.u, ...pal, uLo: geo.userData.lo, uSz: geo.userData.sz });
+    model.lods.forEach((L, li) => { if (li < minLod) { this.lods.push(null); return; } const g = new THREE.Group(), b = new THREE.Group(), far = li >= 2, set = { g, b, wh: [] }, pal = { ...model.skin, uPal: { value: far ? model.palFar : model.pal } }, mk = (k, geo) => material(k, { ...this.u, ...pal, uLo: geo.userData.lo, uSz: geo.userData.sz });
       const add = (to, geo, k, inst) => { const m = inst ? new THREE.InstancedMesh(geo, mk(k, geo), inst) : new THREE.Mesh(geo, mk(k, geo)); if (inst) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; } to.add(m); return m; };
       set.body = add(b, L.body, far ? 'far' : 'near'); if (!far) { set.glass = add(b, L.glass, 'glass'); set.glass.renderOrder = 20; set.steer = add(b, L.steer, 'near'); set.steer.position.set(...model.steer.p); set.sq = new THREE.Quaternion(...model.steer.q); set.cal = add(g, L.calF, 'near'); set.cal.frustumCulled = false; }
       set.wF = add(g, L.whF, far ? 'far' : 'near', 2); set.wR = add(g, L.whR, far ? 'far' : 'near', 2); for (const q of ['wF', 'wR']) { const f = this.lods.find(x => x); if (f) set[q].instanceMatrix = f[q].instanceMatrix; } this.body.add(b); this.root.add(g); this.lods.push(set); });   // all LODs share the wheel matrices
