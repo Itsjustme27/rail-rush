@@ -2,8 +2,7 @@
 Brand marks (badges, plate) are left out. The colours below are ours: the file defines hardly any."""
 import sys,json,numpy as np
 from prep import load,quat,bake
-from prep_tex import donor,pick,join
-from refine import plate
+from prep_clean import donor,pick,join,plate
 #            name: (kind, colour, roughness, metal, clear coat) or None = leave out
 MAT={'CarpaintMetallicBlack':(1,[.60,.61,.60],.40,0,1),'CarpaintGlossBlack':(0,[.010,.010,.011],.25,0,1),'CarpaintMetallicDarkGrey':(0,[.05,.052,.056],.4,.4,.6),'CarpaintMatteBlack':(0,[.012,.012,.013],.65,0,0),
  'chrome_a':(0,[.55,.56,.58],.22,1,0),'chrome_b':(0,[.42,.42,.44],.25,1,0),'redg':(0,[.42,.010,.010],.35,0,1),'blackmatt2b':(0,[.010,.010,.010],.7,0,0),'goldstripe':(0,[.62,.30,.03],.3,.8,.5),'taillight':(5,[.35,.01,.01],.3,0,1),'headlight':(6,[.7,.7,.7],.3,0,0),

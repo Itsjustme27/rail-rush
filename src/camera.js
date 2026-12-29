@@ -18,7 +18,7 @@ export class Rig {
       T.at(c.s + v * .35, a); const ant = clamp(a.curv * 22, -1, 1) * 1.1 * (look ? 0 : 1); q.set(c.x + Math.sin(h) * 5 + a.lx * ant, this.cy + .92, c.z + Math.cos(h) * 5 + a.lz * ant); this.confine(p, c.s);
       this.fov = fr ? 58 : damp(this.fov, (m_ ? 55 : 58) + 19 * sst(v, 10, 95), 4, k); this.up(cam, p, q, clamp(-c.lat * .0011, -.02, .02), this.fov, .25);
     } else {
-      const s = c.view, mw = s.body.matrixWorld; if (m_ === 2) { const y = s.model.hoodCam || (s.model.hoodCam = hoodCam(s.model)); p.set(0, y[0], y[1]); q.set(0, y[0] - .62, 12); } else { const w = s.model.steer.p; p.set(w[0], w[1] + (s.model.box[1][1] > 1.25 ? .30 : .335), w[2] - (s.model.box[1][1] > 1.25 ? .50 : .60)); q.set(w[0] * .92, p.y - .55, 12); }
+      const s = c.view, mw = s.body.matrixWorld; if (m_ === 2) { const y = s.model.hoodCam || (s.model.hoodCam = hoodCam(s.model)); p.set(0, y[0], y[1]); q.set(0, y[0] - .62, 12); } else { const w = s.model.steer.p, e = s.model.steer.e; if (e) p.set(...e); else p.set(w[0], w[1] + (s.model.box[1][1] > 1.25 ? .30 : .335), w[2] - (s.model.box[1][1] > 1.25 ? .50 : .60)); q.set(w[0] * .92, p.y - .55, 12); }
       if (o_.look) q.z = -12; p.applyMatrix4(mw); q.applyMatrix4(mw); this.fov = fr ? 62 : damp(this.fov, (m_ === 2 ? 62 : 64) + 14 * sst(v, 10, 95), 4, k); UP.set(0, 1, 0); f.set(0, 1, 0).transformDirection(mw).lerp(UP, .35); this.upv(cam, p, q, f, this.fov, m_ === 3 ? .06 : .10); }
     const sh = o_.shake * (sst(v, 45, 100) * .0035 + (this.imp = Math.max(0, this.imp - k * 1.6)) * .035); if (sh > 0) { const t = this.t; cam.rotation.x += sh * Math.sin(t * 47) * Math.sin(t * 13.1); cam.rotation.y += sh * .7 * Math.sin(t * 41 + 1) * Math.sin(t * 11.7); }
   }
