@@ -11,14 +11,23 @@ export const COMP = { threshold: -7, knee: 6, ratio: 10, attack: .003, release: 
 export function createAudio(loadAsset, opt = {}) {
   let ctx = null, meta = null, N = null, pre = null, inited = null, done = false, prog = 0, scene = 'menu', car = null, eng = null, synth = false, warm = false, garage = null, bench = null; const vol = { master: 1, music: 1, sfx: 1, engine: 1, ambient: 1 }, B = {}, riv = new Map();
   // ---------------------------------------------------------------- loading
+  const RACE = 'snd_race.bin', late = !!opt.lateRace; let raceP = null, raceIn = false;      // lateRace: the race music is fetched by loadRace(), everything else at once
   async function decodeAll() {
     const dec = opt.decoder || new OfflineAudioContext(2, 128, SR), tick = () => new Promise(r => setTimeout(r));
-    meta = JSON.parse(new TextDecoder().decode(await loadAsset('snd_meta.json'))); const names = Object.keys(meta.clips), total = names.reduce((a, k) => a + meta.clips[k].l, 0); let got = 0;
+    meta = JSON.parse(new TextDecoder().decode(await loadAsset('snd_meta.json'))); const names = Object.keys(meta.clips).filter(k => !late || meta.clips[k].f !== RACE), total = names.reduce((a, k) => a + meta.clips[k].l, 0); let got = 0;
     for (const f of ['snd_menu.bin', 'snd_fx.bin', 'snd_race.bin']) {
       const l = names.filter(k => meta.clips[k].f === f); if (!l.length) continue; let raw; try { raw = await loadAsset(f); } catch (e) { continue; } if (!raw) continue; await tick();
       for (let i = 0; i < l.length; i += 10) { await Promise.all(l.slice(i, i + 10).map(async k => { const c = meta.clips[k]; try { const b = await dec.decodeAudioData(raw.slice(c.o, c.o + c.l)); if (c.pre) seam(b, c); B[k] = { b, c }; } catch (e) { /* codec missing: stays silent */ } got += c.l; prog = got / total; })); await tick(); if (ctx) begin(); }
     }
     done = true; if (ctx) { B.brake ||= { b: brakeLoop(ctx), c: { n: SR * 2, pre: 0, loop: 1 } }; begin(); }
+  }
+  /** race music. Resolves to true when it can play; a race that is already running then starts it by itself. After a failure the next call tries again */
+  function loadRace() {
+    if (!late) return preload().then(() => true); return raceP ||= (async () => {
+      const [raw] = await Promise.all([loadAsset(RACE), preload()]); if (!raw || !meta) return false; const dec = opt.decoder || new OfflineAudioContext(2, 128, SR);
+      await Promise.all(Object.keys(meta.clips).filter(k => meta.clips[k].f === RACE).map(async k => { const c = meta.clips[k]; try { const b = await dec.decodeAudioData(raw.slice(c.o, c.o + c.l)); if (c.pre) seam(b, c); B[k] = { b, c }; } catch (e) { /* codec missing: stays silent */ } }));
+      raceIn = true; if (ctx) begin(); return true;
+    })().catch(e => { console.warn('race music', e); return false; }).then(ok => { if (!ok) raceP = null; return ok; });
   }
   // the coder leaves a tiny difference between the two ends of a loop: fade the last 5 ms into the pre-roll, which is the same music one loop earlier
   function seam(b, c) { const X = 240, S = c.pre, E = c.pre + c.n; if (b.length < E + 8) { c.bad = 1; return; } for (let k = 0; k < b.numberOfChannels; k++) { const x = b.getChannelData(k); for (let i = 0; i < X; i++) { const w = .5 - .5 * Math.cos(Math.PI * (i + 1) / X); x[E - X + i] += (x[S - X + i] - x[E - X + i]) * w; } for (let i = 0; i < 8; i++) x[E + i] = x[S + i]; } }
@@ -140,12 +149,12 @@ export function createAudio(loadAsset, opt = {}) {
     build(); begin(); const model = (opt.loops ? Promise.resolve(false) : prepareSynth(ctx)).then(ok => { synth = ok; if (car && !eng) setCar(car); }); return inited = Promise.all([preload(), model]).then(() => { B.brake ||= { b: brakeLoop(ctx), c: { n: SR * 2, pre: 0, loop: 1 } }; if (car && !eng) setCar(car); begin(); });
   }
   return {
-    init, preload, prepareMap, play, setCar, setScene, update, startExpress, rev, backfire, profile: profileOf, lab,
+    init, preload, loadRace, prepareMap, play, setCar, setScene, update, startExpress, rev, backfire, profile: profileOf, lab,
     resume() { return ctx && ctx.state !== 'running' && ctx.resume ? ctx.resume().catch(() => { }) : Promise.resolve(); }, suspend() { return ctx && ctx.state === 'running' && !opt.context ? ctx.suspend().catch(() => { }) : Promise.resolve(); },
     /** all 0..1. engine and ambient follow sfx when they are not given */
     setVolumes(q = {}) { for (const k of VOLUMES) { const v = q[k] ?? (k === 'engine' || k === 'ambient' ? q.sfx : undefined); if (Number.isFinite(v)) vol[k] = clamp(v); } volumes(); },
     stopAll() { if (!N) return; quiet(); fx.killAll(); mus.stopRace(.05); mus.stopMenu(.05); if (eng) { eng.stop(); eng = null; } warm = false; },
     music: { restart(o = {}) { mus.startRace(num(o.delay), num(o.bar)); }, beat() { const m = mus.m, p = !!(ctx && m.st), b = p ? Math.max(0, (ctx.currentTime - m.t0) / mus.beatLen()) : 0, n = meta && meta.race ? meta.race.bars * 4 : 176, q = b % n; return { playing: p, beat: q, bar: q / 4 | 0, inBar: q % 4 | 0, phase: q % 1, bpm: 140.597 }; } },
-    get ready() { return done && !!N; }, get progress() { return prog; }, get context() { return ctx; }, stats
+    get ready() { return done && !!N; }, get progress() { return prog; }, get raceReady() { return late ? raceIn : done; }, get context() { return ctx; }, stats
   };
 }

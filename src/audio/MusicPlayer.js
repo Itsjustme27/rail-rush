@@ -8,7 +8,7 @@ export function createMusic(k) {
   function startRace(delay = 0, bar = 0) {
     if (!N()) return; if (!B.race_1 || !B.race_2 || !B.race_3) { m.want = 1; return; } m.want = 0; stopRace(.02); const t = k.ctx().currentTime + .04 + Math.max(0, delay), n = k.meta().race.bars; m.t0 = t - bar * barLen(); m.st = [1, 2, 3].map(i => { const g = G([1, 1, 0][i - 1], N().race.n); return { g, s: source('race_' + i, g.n, 1, t, (bar % n) / n) }; }); m.q = 0; m.qNext = -1; m.thin = 0; m.back = 0;
   }
-  function stopRace(tc = .3) { if (!m.st) return; for (const q of m.st) { set(q.g, 0, tc); q.s.stop(k.ctx().currentTime + tc * 7); const n = q.g.n; q.s.onended = () => n.disconnect(); } m.st = null; }
+  function stopRace(tc = .3) { m.want = 0; if (!m.st) return; for (const q of m.st) { set(q.g, 0, tc); q.s.stop(k.ctx().currentTime + tc * 7); const n = q.g.n; q.s.onended = () => n.disconnect(); } m.st = null; }
   function startMenu(delay = 0, tc = .5) { if (m.menu || !B.menu) return; const g = G(0, N().menu.n), t = k.ctx().currentTime + .03 + delay; m.menu = { g, s: source('menu', g.n, 1, t), t }; set(g, 1, tc, t); }
   function stopMenu(tc = .35) { if (!m.menu) return; const q = m.menu; m.menu = null; q.g.p.cancelScheduledValues(k.ctx().currentTime); q.g.p.setTargetAtTime(0, k.ctx().currentTime, tc); q.s.stop(k.ctx().currentTime + tc * 7); q.s.onended = () => q.g.n.disconnect(); }
   const nextGrid = len => m.t0 + Math.ceil((k.ctx().currentTime + .045 - m.t0) / len) * len;

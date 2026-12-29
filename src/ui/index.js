@@ -7,8 +7,8 @@ export function createUI(root, api) {
   const lang = () => api.lang === 'uk' ? 'uk' : 'en', t = makeT(lang), mk = h => { const x = document.createElement('template'); x.innerHTML = h.trim(); return x.content.firstElementChild; }, sfx = n => { try { api.sfx?.(n); } catch { } };
   const st = document.createElement('style'); st.textContent = css.replace(/(-?\d*\.?\d+)u\b/g, 'calc(var(--u)*$1)'); document.head.append(st); installFont();
   document.documentElement.lang = lang();
-  const el = mk(`<div class="rr" data-dev="kb" data-lang="${lang()}"><div class="hudl"></div><div class="scrs"></div><div class="hints"></div><div class="toasts" aria-live="polite"></div><div class="wipe"><i></i><i></i><i></i></div></div>`); root.append(el); el.style.setProperty('--topo', topo());
-  const [hudl, scrs, hintsEl, toasts, wipeEl] = el.children; let cur = null, stack = [], dev = 'kb', gone = null; const mem = {};
+  const el = mk(`<div class="rr" data-dev="kb" data-lang="${lang()}"><div class="hudl"></div><div class="scrs"></div><div class="hints"></div><div class="toasts" aria-live="polite"></div><div class="busy car" role="status"></div><div class="busy snd" role="status"></div><div class="wipe"><i></i><i></i><i></i></div></div>`); root.append(el); el.style.setProperty('--topo', topo());
+  const [hudl, scrs, hintsEl, toasts, busyCar, busySnd, wipeEl] = el.children; let cur = null, stack = [], dev = 'kb', gone = null; const mem = {};
   const key = a => { const v = (dev === 'pad' ? PAD : KB)[a] || a, ic = v[0] === '@' ? v.slice(1) : a === 'nav' ? (dev === 'pad' ? 'dpad' : 'arrows') : null; return `<b class="k ${dev}${v.length > 2 ? ' w' : ''}" data-k="${a}">${ic ? ctx.icon(ic) : v}</b>`; };
   const ctx = { api, t, lang, el, mk, sfx, key, go: (n, d, o) => go(n, d, o), back: () => back(), focus: s => { const e = cur?.node?.querySelector(s); if (e) setF(e, true); }, get cur() { return cur; }, get stack() { return stack; }, hints: () => drawHints(), toast, wipe, confirm, refresh: () => { document.documentElement.lang = el.dataset.lang = lang(); render(true); }, icon };
   const screens = createScreens(ctx), hud = createHud(ctx, hudl);
@@ -71,6 +71,8 @@ export function createUI(root, api) {
   // ---------------------------------------------------------------- prompts, messages, transitions
   function drawHints() { const h = modal ? [['ok', 'ok'], ['back', 'back']] : cur?.def.hints?.() || []; hintsEl.innerHTML = h.map(([a, s]) => `<span class="hint"${a === 'nav' ? '' : ` data-nav="${a.split('+')[0]}"`}>${a.split('+').map(key).join('')}<em>${t(s)}</em></span>`).join(''); hintsEl.classList.toggle('none', !h.length); }
   function toast(text, ico = 'check') { const e = mk(`<div class="toast">${ctx.icon(ico)}<span></span></div>`); e.lastChild.textContent = text; toasts.replaceChildren(e); setTimeout(() => e.classList.add('bye'), 2300); setTimeout(() => e.remove(), 2700); }
+  /** small label for a download that goes on behind the picture: 'car' in the menu and garage, 'snd' in the race. No text: hidden. p: 0..1 */
+  function busy(k, text, p) { const e = k === 'car' ? busyCar : busySnd; e.textContent = text ? t(text) + (p === undefined ? '' : ` ${Math.floor(p * 100)}%`) : ''; }
   /** covers the whole screen with slanted bands, calls fn while everything is hidden, then opens again */
   let wiping = false, wipeN = 0; function wipe(fn, hold = 60) {
     if (wiping) return Promise.resolve(fn?.()); wiping = true; const me = ++wipeN;   // inside another wipe the picture is covered already
@@ -79,7 +81,7 @@ export function createUI(root, api) {
   }
   const setDevice = d => { if (d === dev) return; dev = d === 'pad' ? 'pad' : 'kb'; el.dataset.dev = dev; for (const k of el.querySelectorAll('.k[data-k]')) k.outerHTML = key(k.dataset.k); cur?.def.device?.(dev); drawHints(); };
   return {
-    show(name, data) { go(name && name !== 'none' ? name : null, data, { root: true }); }, nav, setDevice, wipe,
+    show(name, data) { go(name && name !== 'none' ? name : null, data, { root: true }); }, nav, setDevice, wipe, busy,
     hud(h) { hud.update(h); }, event(type, data) { if (type === 'toast') toast(t(data?.text ?? data ?? ''), data?.icon); else hud.event(type, data || {}); },
     setProgress(p, id) { screens.loading.progress(p, id); }, toggleHud: v => hud.toggle(v), get device() { return dev; },
     relang() { document.documentElement.lang = el.dataset.lang = lang(); if (cur) render(true); hud.relang(); }, get screen() { return cur?.name || null; }, el,
