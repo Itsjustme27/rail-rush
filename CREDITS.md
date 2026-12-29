@@ -16,7 +16,7 @@ By [vinish.dev](https://vinish.dev/free-3d-models/), licensed under [Creative Co
 
 If you share or reuse the models, keep this credit.
 
-VEYRA GT, TORRENT V10, AETHER 01, SOLENNE S6, CORVANE T8 and KAISEN R use models supplied by the owner of the game. Their files name no author or licence, so do not assume that they may be reused.
+VEYRA GT, TORRENT V10, AETHER 01, SOLENNE S6, CORVANE T8 and KAISEN R use models supplied by the owner of the game, who has confirmed the right to share them here. Their files name no author or licence, so ask before you reuse them. The wheels, brakes and steering wheels on the first five of these cars, and KAISEN R's tyres and dashboard, are adapted from the vinish.dev models above.
 
 ## Lettering
 
