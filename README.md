@@ -64,7 +64,7 @@ npm install
 npm run build
 ```
 
-This writes `dist/Rail-Rush.html`. To update the published game, run `npm run publish-page`, then commit the result. It writes the website (`index.html` and `game.js`, which load `assets/` in stages: your car first, the other cars and the music in the background) and the offline file `Rail-Rush.html`.
+This writes `dist/Rail-Rush.html`. To update the published game, run `npm run publish-page`, then commit the result. It writes the website (`index.html` and `game.js`, which load `assets/` in stages: your car, the menu music and the effects first; another car when you choose it; the rivals and the race music when you set up a race) and the offline file `Rail-Rush.html`.
 
 | Folder | Contents |
 | --- | --- |

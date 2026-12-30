@@ -1,5 +1,7 @@
 // Binary files. Offline build: embedded as <script type="application/octet-stream;base64" id="asset-NAME">. Website: window.RAIL_FILES = { NAME: [content hash, bytes] }, fetched from assets/ when needed.
 const cache = new Map(), busy = new Map(), files = globalThis.RAIL_FILES || {}, STORE = 'rail-rush', url = n => new URL(`assets/${n}?v=${files[n][0]}`, document.baseURI).href;
+/** website: big files come when they are needed. Offline page: everything is in it already */
+export const lazy = !!globalThis.RAIL_FILES;
 /** true while the network gives nothing back */
 export const net = { down: false };
 export const has = n => !!files[n] || !!document.getElementById('asset-' + n);
